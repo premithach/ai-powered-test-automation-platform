@@ -15,6 +15,10 @@ def create_app():
         hashlib.sha256(secret.encode()).digest()
     ).decode()
     os.environ["EXECUTION_RUNNER_ENABLED"] = "false"
+    # Existing Render services do not always sync new Blueprint variables.
+    # Bind the demo owner only to this deployment. An explicit empty override disables it.
+    if os.getenv("RENDER_SERVICE_ID") == "srv-dcjrhfl9el5s73aljc70" or os.getenv("RENDER_EXTERNAL_HOSTNAME") == "testflow-k0bn.onrender.com":
+        os.environ.setdefault("TESTFLOW_ACTIONS_OWNER", "06b56acb-5bc1-4d12-a275-f85a8347b0b5")
     from app.main import app
     app.state.hosted = True
 
