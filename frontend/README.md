@@ -1,6 +1,12 @@
 # Frontend — AI-Powered Test Automation Platform
 
-React and JavaScript frontend for the AI-Powered Test Automation Platform.
+## Current app flows
+
+Run `npm run dev` from this directory with the FastAPI backend running on port 8000. The app starts with account creation/sign-in, persists the bearer session for the browser tab, and offers logout. Signed-in users can create projects, create/edit requirements, upload supported requirement documents, generate and edit test cases, approve cases, draft and edit Playwright scripts, view reports and blocked execution history, connect public GitHub repositories, search indexed source, and use the assistant. Open **AI settings** to switch between Gemini (default), OpenAI, DeepSeek and Ollama. See [provider setup](../backend/README.md#ai-providers).
+
+See [local worker setup](../backend/README.md#local-playwright-execution) for script review and Docker-free execution in Chromium, Firefox and WebKit. Repository connection uses the backend GitHub API and optional `GITHUB_TOKEN`.
+
+React, JavaScript and TypeScript frontend for the AI-Powered Test Automation Platform.
 
 ## Overview
 
@@ -24,7 +30,7 @@ The frontend communicates with the FastAPI backend through REST APIs and AG-UI-c
 | Area | Technology |
 |---|---|
 | UI Framework | React |
-| Language | JavaScript |
+| Languages | JavaScript and TypeScript |
 | Build Tool | Vite |
 | Styling | Tailwind CSS |
 | UI Components | shadcn/ui |

@@ -1,0 +1,39 @@
+name: Testflow checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TEST_ALL_BROWSERS: "1"
+      TEST_PYTHON: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci
+      - run: npm ci --prefix frontend
+      - run: python -m pip install -r backend/requirements.txt
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: python backend/download_embeddings.py
+      - run: npm test --prefix frontend
+      - run: npm run lint --prefix frontend
+      - run: npm run build --prefix frontend
+      - run: python -m pytest -q
+        working-directory: backend
+      - name: Browser journeys
+        run: |
+          npm --prefix frontend run dev -- --host 127.0.0.1 &
+          trap 'kill $!' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5173/
+          npx playwright test workspace.spec.js journey.spec.js --workers=1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist

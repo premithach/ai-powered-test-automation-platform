@@ -40,3 +40,15 @@ Thumbs.db
 
 # Local files
 *.local
+
+backend/runner/run-*/
+backend/data/*.db*
+
+backend/data/.ai-key
+
+backend/data/minilm/
+
+# Local browser checks and screenshots
+/*.png
+/test-results/
+/playwright-report/

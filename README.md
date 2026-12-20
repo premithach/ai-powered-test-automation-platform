@@ -2,6 +2,10 @@
 
 An AI-powered QA engineering platform that helps teams transform software requirements into structured test cases, executable Playwright scripts, and actionable test execution insights.
 
+[Run Playwright locally](backend/README.md#local-playwright-execution) with Node and a Python worker using Chromium, Firefox or WebKit.
+
+See the [current requirements audit](docs/requirements-audit.md) for available features, required setup, test commands and release limitations.
+
 ## Overview
 
 Software testing involves more than just executing test cases. QA engineers need to understand requirements, identify different testing scenarios, write test cases, create automation scripts, execute tests and investigate failures.
@@ -226,7 +230,7 @@ Important actions, such as approving generated scripts and starting test executi
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React, JavaScript, Vite |
+| Frontend | React, JavaScript, TypeScript, Vite |
 | UI | Tailwind CSS, shadcn/ui |
 | AI Client | TanStack AI |
 | Agent Communication | AG-UI |
@@ -237,7 +241,7 @@ Important actions, such as approving generated scripts and starting test executi
 | ORM | SQLAlchemy |
 | Database Migrations | Alembic |
 | Vector Search | pgvector |
-| LLM Integration | OpenAI API |
+| LLM Integration | Gemini, OpenAI, DeepSeek or Ollama |
 | Browser Automation | Playwright |
 | Background Processing | Celery, Redis |
 | Repository Integration | GitHub API |

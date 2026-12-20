@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: testflow
+    runtime: python
+    plan: free
+    buildCommand: >-
+      npm ci --omit=dev &&
+      npm ci --prefix frontend --include=dev &&
+      npm run build --prefix frontend &&
+      pip install -r backend/requirements.txt &&
+      python backend/download_embeddings.py
+    startCommand: cd backend && python -m alembic upgrade head && python -m uvicorn app.hosted:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.9"
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: testflow-db
+          property: connectionString
+      - key: TESTFLOW_HOST_SECRET
+        generateValue: true
+      - key: EXECUTION_RUNNER_ENABLED
+        value: "false"
+databases:
+  - name: testflow-db
+    plan: free
+    ipAllowList: []
