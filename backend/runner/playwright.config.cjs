@@ -6,6 +6,6 @@ module.exports = {
   reporter: [['list'], ['json', { outputFile: 'report.json' }]],
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || undefined,
-    screenshot: 'only-on-failure',
+    screenshot: process.env.TESTFLOW_SCREENSHOTS === 'on' ? 'on' : 'only-on-failure',
   },
 }

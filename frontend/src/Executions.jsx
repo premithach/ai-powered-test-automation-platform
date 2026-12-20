@@ -29,10 +29,10 @@ function Screenshot({ path }) {
     return () => { controller.abort(); if (src) URL.revokeObjectURL(src) }
   }, [path])
   if (!url) return <p>{error ? 'Screenshot unavailable.' : 'Loading screenshot…'}</p>
-  return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Browser at failure" /></a>
+  return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Browser screenshot" /></a>
 }
 
-function Run({ onCancel, api, run, path, expanded, toggle }) {
+function Run({ cloud, onCancel, api, run, path, expanded, toggle }) {
   const tone = failed(run) ? 'red' : active(run) ? 'blue' : run.status === 'passed' ? 'green' : ''
   return <article className="run-item">
     <button className="run-summary" aria-expanded={expanded} onClick={toggle}>
@@ -46,7 +46,8 @@ function Run({ onCancel, api, run, path, expanded, toggle }) {
     </button>
     {expanded && <div className="run-detail">
       <p role="status">{run.error || run.summary}</p>
-      {run.status === 'queued' && <p>Start <code>python -m runner.worker</code> from backend if the worker is offline.</p>}
+      {cloud && run.status === 'running' && <p role="status">Live logs · GitHub Actions</p>}
+      {!cloud && run.status === 'queued' && <p>Start <code>python -m runner.worker</code> from backend if the worker is offline.</p>}
       {run.total > 0 && <p>{run.passed} passed · {run.failed} failed · {run.total - run.passed - run.failed} skipped</p>}
       <div className="review-actions">
         {failed(run) && <ReviewButton api={api} path={path+'/'+run.id+'/investigate'} failure hasImage={!!run.screenshot_available} title={run.title || 'Playwright run'}/>}
@@ -99,8 +100,8 @@ export default function Executions({ projectId, api, onNavigate, initialRun }) {
   const visible = items?.filter(filters[filter])
   const open = selected ?? visible?.[0]?.id
   return <section className="runs">
-    <div className="page-header"><div><div className="eyebrow">PLAYWRIGHT · LOCAL</div>
-      <h1>Executions</h1><p className="subheading">Follow local runs and inspect their results.</p></div>
+    <div className="page-header"><div><div className="eyebrow">PLAYWRIGHT · {runner?.hosted ? 'GITHUB ACTIONS' : 'LOCAL'}</div>
+      <h1>Executions</h1><p className="subheading">Follow runs and inspect their results.</p></div>
       <button className="primary-btn" onClick={() => onNavigate(projectId ? 'Automation' : 'Overview')}>{projectId ? 'View scripts' : 'Back to overview'}<ArrowRight size={16}/></button>
     </div>
     {!projectId && <p>Create a project to run scripts.</p>}
@@ -117,10 +118,10 @@ export default function Executions({ projectId, api, onNavigate, initialRun }) {
         <button key={name} aria-pressed={filter === name} onClick={() => { setFilter(name); setSelected(null) }}>
           {name} <span>{items.filter(match).length}</span>
         </button>)}</div>
-      {visible.map(run => <Run onCancel={cancel} api={api} key={run.id} run={run} path={path} expanded={open === run.id}
+      {visible.map(run => <Run cloud={runner?.hosted} onCancel={cancel} api={api} key={run.id} run={run} path={path} expanded={open === run.id}
         toggle={() => setSelected(open === run.id ? '' : run.id)} />)}
       {!visible.length && <div className="run-empty"><h2>{items.length ? 'No matching runs' : 'No runs yet'}</h2>
-        <p>{items.length ? 'Choose another filter to see more results.' : runner?.hosted ? 'Download an approved script from Automation and run it in your local Playwright project. Hosted workspaces do not run scripts or receive local results.' : 'Review and approve a script in Automation, then choose Run locally.'}</p></div>}
+        <p>{items.length ? 'Choose another filter to see more results.' : runner?.actions ? 'Choose Run test on an approved script in Automation.' : runner?.hosted ? 'Download an approved script from Automation and run it in your local Playwright project. Hosted workspaces do not run scripts or receive local results.' : 'Review and approve a script in Automation, then choose Run locally.'}</p></div>}
     </div>}
   </section>
 }

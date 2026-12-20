@@ -1,0 +1,35 @@
+name: Testflow browser run
+on:
+  workflow_dispatch:
+    inputs:
+      execution:
+        description: Testflow execution UUID
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Prepare independent browser account
+        run: |
+          npm ci --ignore-scripts
+          sudo useradd --create-home --shell /usr/sbin/nologin browserjob
+          sudo mkdir -p /opt/testflow/backend/runner
+          sudo cp -r node_modules /opt/testflow/
+          sudo cp backend/runner/{diagnostics.ts,playwright.config.cjs,playwright_job.py,isolated.py} /opt/testflow/backend/runner/
+          sudo chown browserjob /opt/testflow/backend/runner
+      - name: Run reviewed test and report privately
+        env:
+          EXECUTION: ${{ inputs.execution }}
+        run: python3 backend/runner/actions_job.py

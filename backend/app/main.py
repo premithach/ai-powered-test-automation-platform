@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 import subprocess
-from app import providers, reviews, github, semantic
+from app import actions, providers, reviews, github, semantic
 from app.github import source_allowed
 import io
 import zipfile
@@ -48,6 +48,7 @@ def now():
 app = FastAPI(title="Testflow API", description="Requirement-led QA workspace", version="1.0.0")
 app.include_router(providers.router)
 app.include_router(github.router)
+app.include_router(actions.router)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
 
 @app.middleware("http")
@@ -664,11 +665,12 @@ def approve_script(script_id: str):
     return row("SELECT * FROM scripts WHERE id=?",(script_id,))
 
 @app.get("/api/v1/projects/{project_id}/scripts")
-def project_scripts(project_id: str):
+def project_scripts(project_id: str, request: Request):
     scripts = rows("SELECT s.*,t.title test_case_title,t.status test_case_status,r.title requirement_title FROM scripts s JOIN test_cases t ON t.id=s.test_case_id JOIN requirements r ON r.id=t.requirement_id WHERE r.project_id=? ORDER BY s.created_at DESC",(project_id,))
     if getattr(app.state, "hosted", False):
         for script in scripts:
             script["hosted"] = True
+            script["actions"] = actions.enabled(request.state.user_id)
     return scripts
 
 @app.get("/api/v1/github/repositories")
@@ -761,6 +763,8 @@ def report(project_id: str):
 
 @app.get("/api/v1/projects/{project_id}/executions")
 def executions(project_id: str):
+    if getattr(app.state, "hosted", False):
+        actions.expire()
     return rows("""SELECT e.id,e.project_id,e.script_id,e.browser,e.investigation,e.status,e.passed,e.failed,e.total,e.summary,
                    e.logs,e.error,e.duration_ms,e.created_at,(e.screenshot IS NOT NULL) screenshot_available,
                    t.title AS title FROM executions e LEFT JOIN scripts s ON s.id=e.script_id
@@ -775,7 +779,8 @@ def local_enabled(user_id):
 @app.get("/api/v1/projects/{project_id}/runner")
 def runner_status(project_id: str, request: Request):
     return {"enabled": local_enabled(request.state.user_id), "user_id": request.state.user_id,
-            "hosted": getattr(app.state, "hosted", False)}
+            "hosted": getattr(app.state, "hosted", False),
+            "actions": getattr(app.state, "hosted", False) and actions.enabled(request.state.user_id)}
 
 
 @app.get("/api/v1/projects/{project_id}/executions/{execution_id}/screenshot")
@@ -787,7 +792,8 @@ def execution_screenshot(project_id: str, execution_id: str):
 
 @app.post("/api/v1/scripts/{script_id}/execute", status_code=202)
 def execute_script(script_id: str, request: Request, browser: Literal["chromium","firefox","webkit"]="chromium"):
-    if getattr(app.state, "hosted", False):
+    hosted = getattr(app.state, "hosted", False)
+    if hosted and not actions.enabled(request.state.user_id):
         raise HTTPException(409, "Download the approved script and run it locally with Playwright.")
     script=row("SELECT s.*,t.status approval,r.project_id FROM scripts s JOIN test_cases t ON t.id=s.test_case_id JOIN requirements r ON r.id=t.requirement_id WHERE s.id=?",(script_id,))
     if not script: raise HTTPException(404,"Script not found")
@@ -796,13 +802,26 @@ def execute_script(script_id: str, request: Request, browser: Literal["chromium"
     if script["approval"]!="Approved": raise HTTPException(409,"Approve the test case before execution")
     if script["status"]!="Approved": raise HTTPException(409,"Review and approve the script before execution")
     eid=str(uuid.uuid4())
-    enabled = local_enabled(request.state.user_id)
+    enabled = hosted or local_enabled(request.state.user_id)
     state = "queued" if enabled else "blocked"
     summary = "Waiting for the local worker." if enabled else "Local execution is disabled for this account."
+    if hosted:
+        actions.expire()
+        summary = ("Waiting for GitHub Actions." if os.getenv("TESTFLOW_ACTIONS_TOKEN") else
+                   "Waiting for GitHub Actions via the local dispatcher. Start backend/dispatch.py if offline.")
     digest = hashlib.sha256(script["code"].encode()).hexdigest()
     with db() as c:
+        if hosted:
+            c.execute("UPDATE users SET name=name WHERE id=?", (request.state.user_id,))
+            count = c.execute("""SELECT count(*) FROM executions e JOIN projects p ON p.id=e.project_id
+                WHERE p.owner_id=? AND e.status IN ('queued','running','cancelling')""",(request.state.user_id,)).scalar()
+            if count >= 3:
+                raise HTTPException(429, "Wait for a GitHub Actions run to finish.")
         c.execute("INSERT INTO executions(id,project_id,script_id,status,passed,failed,total,summary,created_at,code_hash,browser,script_snapshot) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                   (eid,script["project_id"],script_id,state,0,0,0,summary,now(),digest,browser,script["code"]))
+    if hosted:
+        actions.dispatch(eid)
+        return row("SELECT id,status,summary FROM executions WHERE id=?", (eid,))
     return row("SELECT * FROM executions WHERE id=?", (eid,))
 
 @app.post("/api/v1/projects/{project_id}/analyze")
@@ -956,6 +975,11 @@ def agent(body: AgentInput, request: Request):
 @app.post("/api/v1/projects/{project_id}/executions/{execution_id}/cancel")
 def cancel_execution(project_id: str, execution_id: str):
     with db() as c:
+        if getattr(app.state, "hosted", False):
+            if not c.execute("""UPDATE executions SET summary='Cancelled GitHub Actions run.',status='cancelled'
+                WHERE id=? AND project_id=? AND status IN ('queued','running','cancelling')""",(execution_id,project_id)).rowcount:
+                raise HTTPException(409, "This execution is no longer active.")
+            return {"id":execution_id,"status":"cancelled","summary":"Cancelled GitHub Actions run."}
         updated = c.execute("""UPDATE executions SET
             summary=CASE WHEN status='queued' THEN 'Cancelled before execution.' ELSE 'Stopping local worker process…' END,
             status=CASE WHEN status='queued' THEN 'cancelled' ELSE 'cancelling' END

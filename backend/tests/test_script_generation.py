@@ -153,3 +153,35 @@ def test_syntax_check_before_approval(client):
     assert client.post(url + "/approve", headers=headers).status_code == 422
     assert client.post(url + "/validate", headers=headers, json={"code": sample_playwright_script()}).json()["valid"]
     assert client.post(url + "/approve", headers=headers).status_code == 422
+
+
+def test_cloud_job_requires_owner_identity_and_one_time_claim(client, monkeypatch):
+    headers, project, _, case = setup_case(client, "cloud@example.test")
+    monkeypatch.setattr(main.app.state, "hosted", True, raising=False)
+    owner = client.get("/api/v1/auth/me",headers=headers).json()["id"]
+    monkeypatch.setenv("TESTFLOW_ACTIONS_OWNER",owner)
+    monkeypatch.setenv("TESTFLOW_HOST_SECRET","test-only")
+    monkeypatch.delenv("TESTFLOW_ACTIONS_TOKEN",raising=False)
+    path = f"/api/v1/projects/{project['id']}"
+    script = client.post(f"/api/v1/test-cases/{case['id']}/scripts", headers=headers,
+                         json={"code": sample_playwright_script()}).json()
+    url = f"/api/v1/scripts/{script['id']}"
+    assert client.post(url + "/approve", headers=headers).status_code == 200
+    assert client.get(path + "/scripts",headers=headers).json()[0]["actions"]
+    eid = client.post(url + "/execute",headers=headers).json()["id"]
+    job = "/actions/" + eid
+    assert client.post(job+"/claim",headers=headers).status_code == 403
+    monkeypatch.setattr(main.actions, "verify", lambda token, execution: None)
+    identity = {"Authorization":"Bearer fake.token.here"}
+    claimed = client.post(job+"/claim",headers=identity).json()
+    assert claimed["code"] == sample_playwright_script()
+    assert client.post(job+"/claim",headers=identity).json()["cancelled"]
+    result = {"status":"running","logs":"live progress"}
+    assert client.post(job+"/progress",json=result).status_code == 403
+    auth = {"Authorization":"Bearer "+claimed["ticket"]}
+    assert client.post(job+"/progress",headers=auth,json=result).json()["active"]
+    assert client.get(path+"/executions",headers=headers).json()[0]["logs"] == "live progress"
+    result.update(status="failed",failed=1,total=1,screenshot="iVBORw0KGgo=")
+    assert client.post(job+"/progress",headers=auth,json=result).json()["active"]
+    assert not client.post(job+"/progress",headers=auth,json=result).json()["active"]
+    assert client.get(path+"/executions/"+eid+"/screenshot",headers=headers).status_code == 200

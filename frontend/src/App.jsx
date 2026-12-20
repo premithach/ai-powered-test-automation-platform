@@ -362,7 +362,7 @@ function ScriptCard({script,onSave,onApprove,onExecute}){
       setValidation({code,message:e.message})
     } finally { setChecking(false) }
   }
-  return <article className="script-card"><div className="script-heading"><div className="script-file"><span>TS</span><div><b>{script.test_case_title}</b><small>{script.requirement_title}</small></div></div><span className={`status status-${(script.status||'Draft').toLowerCase()}`}>{script.status||'Draft'}</span></div>{expanded && <Suspense fallback={<p role="status">Loading editor…</p>}><CodeStudio code={code} onClose={()=>setExpanded(false)} onApply={setCode}/></Suspense>}<textarea className="code-editor" value={code} onChange={e=>setCode(e.target.value)} spellCheck="false" aria-label="Playwright script editor"/>{validation?.code===code&&<p role="status">{validation.message}</p>}<div className="script-footer"><span>{dirty?(code.trim().length<40||code.length>30000?'Use 40–30,000 characters':'Unsaved changes'):script.test_case_status!=='Approved'?'Approve the test case first':'Playwright · TypeScript'}</span><div><button className="secondary-btn" onClick={()=>setExpanded(true)}>Open editor</button><button className="secondary-btn" onClick={validate} disabled={checking||code.length<40||code.length>30000}>{checking?'Checking…':'Check syntax'}</button>{script.status==='Approved'&&!dirty&&script.test_case_status==='Approved'?script.hosted?<button className="secondary-btn" onClick={()=>downloadSpec(script)}>Download .spec.ts</button>:<button className="secondary-btn" onClick={onExecute}><Play size={16}/>Run locally</button>:<button className="secondary-btn" disabled={dirty||!script.status||script.status==='Approved'||script.test_case_status!=='Approved'} onClick={onApprove}>Approve script</button>}<button className="primary-btn small-btn" disabled={!dirty||code.trim().length<40||code.length>30000} onClick={()=>onSave(code)}>Save changes</button></div></div></article>}
+  return <article className="script-card"><div className="script-heading"><div className="script-file"><span>TS</span><div><b>{script.test_case_title}</b><small>{script.requirement_title}</small></div></div><span className={`status status-${(script.status||'Draft').toLowerCase()}`}>{script.status||'Draft'}</span></div>{expanded && <Suspense fallback={<p role="status">Loading editor…</p>}><CodeStudio code={code} onClose={()=>setExpanded(false)} onApply={setCode}/></Suspense>}<textarea className="code-editor" value={code} onChange={e=>setCode(e.target.value)} spellCheck="false" aria-label="Playwright script editor"/>{validation?.code===code&&<p role="status">{validation.message}</p>}<div className="script-footer"><span>{dirty?(code.trim().length<40||code.length>30000?'Use 40–30,000 characters':'Unsaved changes'):script.test_case_status!=='Approved'?'Approve the test case first':'Playwright · TypeScript'}</span><div><button className="secondary-btn" onClick={()=>setExpanded(true)}>Open editor</button><button className="secondary-btn" onClick={validate} disabled={checking||code.length<40||code.length>30000}>{checking?'Checking…':'Check syntax'}</button>{script.status==='Approved'&&!dirty&&script.test_case_status==='Approved'?script.hosted?<><button className="secondary-btn" onClick={()=>downloadSpec(script)}>Download .spec.ts</button>{script.actions&&<button className="primary-btn" onClick={onExecute}><Play size={16}/>Run test</button>}</>:<button className="secondary-btn" onClick={onExecute}><Play size={16}/>Run locally</button>:<button className="secondary-btn" disabled={dirty||!script.status||script.status==='Approved'||script.test_case_status!=='Approved'} onClick={onApprove}>Approve script</button>}<button className="primary-btn small-btn" disabled={!dirty||code.trim().length<40||code.length>30000} onClick={()=>onSave(code)}>Save changes</button></div></div></article>}
 
 export default App
 
@@ -418,15 +418,15 @@ function RunConfirmation({ script, onClose, onStarted }) {
   }
   return <Modal busy={busy} onClose={onClose}>
     <section className="modal confirm-action">
-      <h2>Run locally?</h2>
+      <h2>{script.actions ? 'Run on GitHub Actions?' : 'Run locally?'}</h2>
       <p><strong>{script.test_case_title}</strong></p>
       <label>Browser<Dropdown label="Browser" options={['chromium','firefox','webkit']} value={browser} onChange={setBrowser}/></label>
-      <p>This script can read and change files on your computer and use your network. Only run code you trust.</p>
+      <p>{script.actions ? 'A temporary GitHub runner will receive this script. Run only trusted code. Logs and screenshots will be saved to this project. Use TEST_BASE_URL for the deployed site. Local credentials are unavailable.' : 'This script can read and change files on your computer and use your network. Only run code you trust.'}</p>
       {error && <p role="alert">{error}</p>}
       <div className="modal-actions">
         <button className="secondary-btn" data-initial-focus disabled={busy} onClick={onClose}>Cancel</button>
         <button className="primary-btn" disabled={busy} onClick={start}>
-          <Play size={16} aria-hidden="true" />{busy ? 'Starting…' : 'Run locally'}
+          <Play size={16} aria-hidden="true" />{busy ? 'Starting…' : script.actions ? 'Run test' : 'Run locally'}
         </button>
       </div>
     </section>
