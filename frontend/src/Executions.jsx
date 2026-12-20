@@ -105,7 +105,7 @@ export default function Executions({ projectId, api, onNavigate, initialRun }) {
     </div>
     {!projectId && <p>Create a project to run scripts.</p>}
     {error && <p role="alert">{error} Retrying…</p>}
-    {runner && !runner.enabled && <details className="run-setup">
+    {runner && !runner.hosted && !runner.enabled && <details className="run-setup">
       <summary><DisclosureIcon/>Local execution is off · Set up your worker</summary>
       <p>Only enable trusted scripts. They can access files and the network using your permissions.</p>
       <p>After installing Playwright, add these settings to <code>backend/.env</code>.</p>
@@ -120,7 +120,7 @@ export default function Executions({ projectId, api, onNavigate, initialRun }) {
       {visible.map(run => <Run onCancel={cancel} api={api} key={run.id} run={run} path={path} expanded={open === run.id}
         toggle={() => setSelected(open === run.id ? '' : run.id)} />)}
       {!visible.length && <div className="run-empty"><h2>{items.length ? 'No matching runs' : 'No runs yet'}</h2>
-        <p>{items.length ? 'Choose another filter to see more results.' : 'Review and approve a script in Automation, then choose Run locally.'}</p></div>}
+        <p>{items.length ? 'Choose another filter to see more results.' : runner?.hosted ? 'Download an approved script from Automation and run it in your local Playwright project. Hosted workspaces do not run scripts or receive local results.' : 'Review and approve a script in Automation, then choose Run locally.'}</p></div>}
     </div>}
   </section>
 }

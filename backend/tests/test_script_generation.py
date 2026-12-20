@@ -28,6 +28,20 @@ def setup_case(client: TestClient, email: str, approved: bool = True):
     return headers, project, requirement, case
 
 
+def test_hosted_approved_scripts_are_download_only(client, monkeypatch):
+    headers, project, _, case = setup_case(client, "hosted@example.test")
+    monkeypatch.setattr(main.app.state, "hosted", True, raising=False)
+    path = f"/api/v1/projects/{project['id']}"
+    script = client.post(f"/api/v1/test-cases/{case['id']}/scripts", headers=headers,
+                         json={"code": sample_playwright_script()}).json()
+    url = f"/api/v1/scripts/{script['id']}"
+    assert client.post(url + "/approve", headers=headers).status_code == 200
+    assert client.get(path + "/scripts", headers=headers).json()[0]["hosted"]
+    assert client.get(path + "/runner", headers=headers).json()["hosted"]
+    assert client.post(url + "/execute", headers=headers).status_code == 409
+    assert client.get(path + "/executions", headers=headers).json() == []
+
+
 def test_approved_case_generates_and_persists_ai_script_with_project_repository_context(client, monkeypatch):
     headers, project, _requirement, case = setup_case(client, "script-valid@example.test")
     repository_id = "repo-context-test"

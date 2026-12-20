@@ -16,6 +16,7 @@ def create_app():
     ).decode()
     os.environ["EXECUTION_RUNNER_ENABLED"] = "false"
     from app.main import app
+    app.state.hosted = True
 
     dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
     app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
