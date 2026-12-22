@@ -1,5 +1,7 @@
 """Trusted GitHub Actions runner. No account session or repository token enters a job."""
 import base64
+import json
+from app.delivery import deliver
 import hashlib
 import hmac
 import os
@@ -61,16 +63,20 @@ def dispatch(eid):
                          WHERE id=? AND status='queued'""", (eid,))
 
 
-def verify(token, eid):
+def verify(token, eid, scheduler=False):
+    if token.count(".") != 2:
+        raise HTTPException(403, "Missing runner identity")
+    expected = WORKFLOW.replace("testflow.yml","schedule.yml") if scheduler else WORKFLOW
+    events = ("schedule","workflow_dispatch") if scheduler else ("workflow_dispatch",)
     try:
         key = KEYS.get_signing_key_from_jwt(token).key
         claims = jwt.decode(token, key, algorithms=["RS256"], issuer=ISSUER,
                             audience="testflow:" + eid, options={"require":["exp","iat"]})
     except jwt.PyJWTError:
         raise HTTPException(403, "Invalid runner identity") from None
-    if (claims.get("workflow_ref") != WORKFLOW or claims.get("repository_id") != "1478924781"
-            or claims.get("event_name") != "workflow_dispatch" or claims.get("ref") != "refs/heads/main"
-            or claims.get("repository") != REPO or claims.get("job_workflow_ref", WORKFLOW) != WORKFLOW):
+    if (claims.get("workflow_ref") != expected or claims.get("repository_id") != "1478924781"
+            or claims.get("event_name") not in events or claims.get("ref") != "refs/heads/main"
+            or claims.get("repository") != REPO or claims.get("job_workflow_ref", expected) != expected):
         raise HTTPException(403, "Unexpected workflow")
 
 
@@ -86,7 +92,7 @@ def claim(eid: str, request: Request):
     verify(token, eid)
     expire()
     with db() as c:
-        record = c.execute("""SELECT e.script_snapshot,e.browser FROM executions e
+        record = c.execute("""SELECT e.script_snapshot,e.browser,e.options FROM executions e
             JOIN projects p ON p.id=e.project_id JOIN scripts s ON s.id=e.script_id
             JOIN test_cases t ON t.id=s.test_case_id WHERE e.id=? AND p.owner_id=?
             AND e.status='queued' AND s.code=e.script_snapshot AND s.status='Approved'
@@ -97,10 +103,13 @@ def claim(eid: str, request: Request):
         if not c.execute("""UPDATE executions SET status='running',summary='Running on GitHub Actions.',
                           logs='GitHub Actions connected.' WHERE id=? AND status='queued'""",(eid,)).rowcount:
             raise HTTPException(409)
-    return {"code":record[0],"browser":record[1],"ticket":ticket(eid)}
+    return {"code":record[0],"browser":record[1],"options":json.loads(record[2]),"ticket":ticket(eid)}
 
 
 class Progress(BaseModel):
+    video: str | None = Field(None,max_length=5400000)
+    trace: str | None = Field(None,max_length=5400000)
+    flaky: int = Field(0,ge=0,le=100000)
     status: Literal["running","passed","failed","timed_out","runner_error","skipped"]
     logs: str = Field(max_length=70000)
     duration_ms: int = Field(0, ge=0, le=900000)
@@ -124,10 +133,24 @@ def progress(eid: str, body: Progress, request: Request):
                 raise ValueError
         except ValueError:
             raise HTTPException(422, "Invalid PNG") from None
+    def decode(value, prefix):
+        if not value:
+            return None
+        try:
+            data=base64.b64decode(value,validate=True)
+            if len(data)>4000000 or not data.startswith(prefix):
+                raise ValueError
+            return data
+        except ValueError:
+            raise HTTPException(422,"Invalid recording") from None
+    video=decode(body.video,b"\x1aE\xdf\xa3")
+    trace=decode(body.trace,b"PK")
     summary = "GitHub Actions · " + body.status.replace("_"," ")
     with db() as c:
         changed = c.execute("""UPDATE executions SET status=?,summary=?,logs=?,duration_ms=?,screenshot=?,
-            error=?,passed=?,failed=?,total=? WHERE id=? AND status='running'""",
-            (body.status,summary,body.logs.replace("\0",""),body.duration_ms,png,body.error,
+            video=?,trace=?,flaky=?,error=?,passed=?,failed=?,total=? WHERE id=? AND status='running'""",
+            (body.status,summary,body.logs.replace("\0",""),body.duration_ms,png,video,trace,body.flaky,body.error,
              body.passed,body.failed,body.total,eid))
-        return {"active":bool(changed.rowcount)}
+    if changed.rowcount and body.status!="running":
+        deliver(eid)
+    return {"active":bool(changed.rowcount)}

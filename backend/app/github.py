@@ -5,6 +5,7 @@ from app import providers
 from app.database import db
 from cryptography.fernet import InvalidToken
 from fastapi import APIRouter, Request
+from pydantic import BaseModel, SecretStr
 
 import json
 import os
@@ -176,3 +177,18 @@ def verify(request: Request):
 def unlink(request: Request):
     pending.pop(request.state.user_id,None)
     store_token(request.state.user_id,"")
+
+
+class RepositoryKey(BaseModel):
+    token: SecretStr
+
+
+@router.post("/token")
+def link_private(body: RepositoryKey, request: Request):
+    value = body.token.get_secret_value().strip()
+    if not re.fullmatch(r"github_pat_[A-Za-z0-9_]{40,250}",value):
+        raise HTTPException(422,"Use a fine-grained GitHub personal access token.")
+    fetch("user/repos?per_page=1",value)
+    store_token(request.state.user_id,value)
+    pending.pop(request.state.user_id,None)
+    return {"linked":True}

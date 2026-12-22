@@ -20,6 +20,7 @@ class User(Base):
 
 
 class Project(Base):
+    plan: Mapped[str] = mapped_column(Text, server_default=text("'{}'"))
     __tablename__ = "projects"
     archived_at: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -112,6 +113,11 @@ class Script(Base):
 
 
 class Execution(Base):
+    options: Mapped[str] = mapped_column(Text, server_default=text("'{}'"))
+    delivery: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    flaky: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    video: Mapped[bytes | None] = mapped_column(LargeBinary)
+    trace: Mapped[bytes | None] = mapped_column(LargeBinary)
     __tablename__ = "executions"
     browser: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'chromium'"))
     investigation: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("''"))
@@ -141,6 +147,7 @@ class AISettings(Base):
 
 
 class ProjectViewer(Base):
+    role: Mapped[str] = mapped_column(Text, server_default=text("'Viewer'"))
     __tablename__ = "project_viewers"
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

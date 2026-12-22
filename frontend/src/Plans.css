@@ -1,0 +1,48 @@
+.theme-switch,.plan-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:transparent;color:var(--muted);border:1px solid transparent;border-radius:10px;min-height:40px;padding:8px 12px;font-weight:650}
+.theme-switch{border-color:var(--line);width:40px;padding:0;flex-shrink:0}
+.theme-switch:hover,.plan-tabs button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+.plan-tabs,.plan-buttons{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.plan-tabs{margin:22px 0}
+.plan-layout,.plan-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.plan-box{display:grid;min-width:0;gap:16px;border-radius:18px;border:1px solid var(--line);padding:clamp(16px,2vw,26px);background:white;color:var(--ink);box-shadow:var(--shadow);overflow-wrap:anywhere}
+.plan-box h2,.plan-box p{margin:0}
+.plan-box h2{font-size:20px}
+.plan-box p,.plan-box small{color:var(--muted);line-height:1.55}
+.plan-box small{font-size:14px;display:block}
+.plan-box small svg{vertical-align:middle}
+.plan-box label{display:grid;gap:7px;font-size:15px;min-width:0;font-weight:600}
+.plan-box input:not([type=checkbox]),.plan-box .picker,.manager-row select,.modal select{min-width:0;width:100%;border:1px solid var(--line);padding:10px 12px;background:white;border-radius:10px;color:var(--ink)}
+.plan-box input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px;margin:0;flex-shrink:0}
+.plan-box .plan-check,.plan-choices label{display:flex;align-items:center;gap:12px}
+.plan-choices{max-height:280px;overflow:auto}
+.plan-choices label{cursor:pointer;padding:12px;border-radius:10px}
+.plan-choices label:has(:checked){background:var(--tint)}
+.plan-box article{border-top:1px solid var(--line);padding-top:18px;display:grid;gap:10px}
+.plan-buttons:empty{display:none}
+.plan-buttons button{font-size:14px;min-height:38px}
+.plan-box>.primary-btn{justify-self:start}
+.reliability{margin-top:22px}
+.plan-chart{display:flex;align-items:flex-end;gap:10px;overflow:auto;padding:8px 0}
+.plan-chart>div{min-width:64px;flex:1;display:grid;text-align:center;font-size:14px}
+.plan-chart>div>div{width:70%;margin:auto}
+.plan-chart strong,.plan-chart small{padding:6px 0}
+@media(max-width:1050px){.plan-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:550px){.plan-fields{grid-template-columns:minmax(0,1fr)}.plan-tabs button{padding:6px 8px;font-size:14px}.theme-switch{width:32px;min-height:34px}}
+:root[data-theme=dark]{color-scheme:dark;--ink:#f2f2ff;--muted:#b6bad0;--line:#393b50;--accent:#b5a4ff;--tint:#363057;background:#12131d;color:var(--ink)}
+[data-theme=dark] :is(body,.app-shell,.main-area,.page-content,.auth-page,.auth-shell,.overview,.runs,.workspace){background:#12131d;color:var(--ink)}
+[data-theme=dark] :is(.sidebar,.topbar,.surface,.content-panel,.plan-box,.modal,.picker,.picker-menu,.run-panel,.manager-row,.run-setup,.script-card,.requirement-card,.case-card,.auth-card,.secondary-btn,.ai-settings section,.ai-settings article,.project-trigger,input,textarea,select,.theme-switch,.workspace-manager,.run-item,.code-editor,.auth-form,.auth-panel,.search-trigger,.project-switcher){background:#1e2030!important;border-color:var(--line)!important;color:var(--ink)!important}
+[data-theme=dark] :is(h1,h2,h3,h4,strong,b,label,.wordmark,.current-crumb,.run-name strong,.picker-text,.nav-item,.run-tools button,.case-title,.subheading,.run-detail,.run-summary,.user-profile){color:var(--ink)!important}
+[data-theme=dark] :is(p,small,.nav-label,.breadcrumbs,.script-footer,.run-name small,.project-name,.case-desc,.plan-box small){color:var(--muted)!important}
+[data-theme=dark] :is(.nav-item:hover,.nav-item.active,.run-summary:hover,.picker-item[data-highlighted],.notice-banner,.requirement-card-main,.requirement-card-main:hover,.copilot,.manager-empty,.run-tools button[aria-pressed=true]){background:#322d50!important;color:#e4ddff!important}
+[data-theme=dark] :is(.primary-btn,.primary-btn:hover){background:#6544d6!important;color:white!important}
+[data-theme=dark] .primary-btn :is(b,small){color:white!important}
+[data-theme=dark] :is(.modal-overlay,.modal-backdrop){background:rgb(0 0 0 / .58)}
+[data-theme=dark] input::placeholder,[data-theme=dark] textarea::placeholder{color:#abb0cd}
+
+[data-theme=dark] :is(.auth-screen,.auth-loading){background:#12131d}
+[data-theme=dark] :is(.auth-main,.metric-row button,.picker-option,.jump-dialog button,.jump-button kbd,.nav-count,.sidebar-nav,.provider-form,.manager-panel,.workspace-modal,.auth-toggle,.record,.jump-button,.manager-row select,.case-details,.case-toolbar,.case-top,.case-actions,.requirement-details,.requirement-panel,.script-heading,.script-footer,.search-box,.search-box input,.manager-nav,.manager-content,.auth-form,.manager-tabs,.workspace-menu){background:#1e2030!important;color:var(--ink)!important;border-color:var(--line)!important}
+[data-theme=dark] :is(.picker-option[data-highlighted],.record:hover,.metric-row button:hover,.plan-tabs button[aria-pressed=true]){background:#332e52!important}
+[data-theme=dark] :is(.plan-tabs,.theme-switch,.plan-box,.picker-option,.auth-main,.metric-row button){color:var(--ink)}
+[data-theme=dark] :is(.plan-box article,.run-item){border-color:var(--line)}
+[data-theme=dark] .run-state:not(.red,.green,.blue){color:#242338}
+[data-theme=dark] .auth-error{color:#a62e46!important}

@@ -33,13 +33,18 @@ def tail(path):
         return re.sub(r"\x1b\[[0-9;]*m", "", stream.read(64000).decode("utf8", "replace")).replace("\0", "")
 
 
-def run_local(code, progress=None, browser="chromium", timeout=TIMEOUT):
+def run_local(code, progress=None, browser="chromium", timeout=TIMEOUT, options=None):
     if browser not in {"chromium","firefox","webkit"}: raise ValueError("Invalid browser")
     # Keep provider keys and database credentials out of the child environment.
     allowed = {"PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR",
                "LOCALAPPDATA", "APPDATA", "COMSPEC", "PATHEXT", "PLAYWRIGHT_BROWSERS_PATH",
                "PLAYWRIGHT_BASE_URL", "TEST_BASE_URL", "TESTFLOW_SCREENSHOTS"}
     env = {k: v for k, v in os.environ.items() if k.upper() in allowed}
+    options=options or {}
+    if options.get("url"):
+        env["TEST_BASE_URL"]=env["PLAYWRIGHT_BASE_URL"]=options["url"]
+    env["TESTFLOW_RETRIES"]=str(options.get("retries",0))
+    env["TESTFLOW_RECORD"]="on" if options.get("record") else "off"
     with tempfile.TemporaryDirectory(dir=ROOT, prefix="run-") as folder:
         work = Path(folder)
         shutil.copy(ROOT / "diagnostics.ts", work)
@@ -83,5 +88,12 @@ def run_local(code, progress=None, browser="chromium", timeout=TIMEOUT):
         error = {"timed_out": f"Run exceeded {timeout} seconds.",
                  "runner_error": "Playwright did not produce a report. Check the worker installation.",
                  "failed": "Playwright reported a failure. See the log for details."}.get(status, "")
-        return dict(status=status, passed=passed, failed=failed, total=total, logs=logs,
+        def recording(pattern):
+            for path in (work/"results").rglob(pattern):
+                if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(work.resolve()):
+                    if path.stat().st_size <= 4000000:
+                        return path.read_bytes()
+            return None
+
+        return dict(video=recording("*.webm"), trace=recording("trace.zip"), flaky=stats.get("flaky",0), status=status, passed=passed, failed=failed, total=total, logs=logs,
                     error=error, duration_ms=int((time.monotonic() - start) * 1000), screenshot=screenshot)

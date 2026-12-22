@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 import subprocess
-from app import actions, providers, reviews, github, semantic
+from app import plans, actions, providers, reviews, github, semantic
 from app.github import source_allowed
 import io
 import zipfile
@@ -49,6 +49,7 @@ app = FastAPI(title="Testflow API", description="Requirement-led QA workspace", 
 app.include_router(providers.router)
 app.include_router(github.router)
 app.include_router(actions.router)
+app.include_router(plans.router)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
 
 @app.middleware("http")
@@ -759,14 +760,17 @@ def report(project_id: str):
                          HAVING count(e.id)=0 OR count(CASE WHEN e.status IN ('failed','timed_out','runner_error') THEN 1 END)>0
                          OR t.severity IN ('High','Critical') OR t.priority IN ('High','Critical')
                          ORDER BY failures DESC, CASE WHEN t.severity='Critical' OR t.priority='Critical' THEN 0 ELSE 1 END,t.title LIMIT 8""", (project_id,))
-    return {**metrics,"trend":list(reversed(trend)),"regression":regression,"mapping":mapping,"coverage":round(metrics["covered_requirements"]*100/metrics["requirements"]) if metrics["requirements"] else 0,"executions":latest}
+    flaky=rows("""SELECT t.id,t.title,count(*) AS count FROM executions e JOIN scripts s ON s.id=e.script_id
+        JOIN test_cases t ON t.id=s.test_case_id WHERE e.project_id=? AND e.flaky>0
+        GROUP BY t.id,t.title ORDER BY count(*) DESC LIMIT 10""",(project_id,))
+    return {**metrics,"flaky":flaky,"trend":list(reversed(trend)),"regression":regression,"mapping":mapping,"coverage":round(metrics["covered_requirements"]*100/metrics["requirements"]) if metrics["requirements"] else 0,"executions":latest}
 
 @app.get("/api/v1/projects/{project_id}/executions")
 def executions(project_id: str):
     if getattr(app.state, "hosted", False):
         actions.expire()
     return rows("""SELECT e.id,e.project_id,e.script_id,e.browser,e.investigation,e.status,e.passed,e.failed,e.total,e.summary,
-                   e.logs,e.error,e.duration_ms,e.created_at,(e.screenshot IS NOT NULL) screenshot_available,
+                   e.options,e.delivery,e.flaky,(e.video IS NOT NULL) has_video,(e.trace IS NOT NULL) has_trace,e.logs,e.error,e.duration_ms,e.created_at,(e.screenshot IS NOT NULL) screenshot_available,
                    t.title AS title FROM executions e LEFT JOIN scripts s ON s.id=e.script_id
                    LEFT JOIN test_cases t ON t.id=s.test_case_id
                    WHERE e.project_id=? ORDER BY e.created_at DESC""", (project_id,))
@@ -1072,12 +1076,13 @@ def attachment(requirement_id: str):
 
 
 class ViewerInput(BaseModel):
+    role: Literal["Viewer","Analyst"] = "Viewer"
     email: str
 
 
 @app.get("/api/v1/projects/{project_id}/viewers")
 def viewers(project_id: str):
-    return rows("""SELECT u.id,u.email FROM project_viewers v JOIN users u ON u.id=v.user_id
+    return rows("""SELECT u.id,u.email,v.role FROM project_viewers v JOIN users u ON u.id=v.user_id
                    WHERE v.project_id=? ORDER BY u.email""", (project_id,))
 
 
@@ -1087,7 +1092,7 @@ def grant(project_id: str, body: ViewerInput, request: Request):
     if not user or user["id"] == request.state.user_id:
         raise HTTPException(422,"Enter another registered user's email.")
     with db() as c:
-        c.execute("INSERT INTO project_viewers(project_id,user_id) VALUES(?,?) ON CONFLICT DO NOTHING", (project_id,user["id"]))
+        c.execute("INSERT INTO project_viewers(project_id,user_id,role) VALUES(?,?,?) ON CONFLICT(project_id,user_id) DO UPDATE SET role=excluded.role", (project_id,user["id"],body.role))
     return viewers(project_id)
 
 
@@ -1100,11 +1105,14 @@ def revoke(project_id: str, viewer_id: str):
 
 @app.get("/api/v1/auth/shared")
 def shared(request: Request):
-    return rows("""SELECT p.name, count(DISTINCT r.id) AS requirements, count(t.id) AS cases,
+    return rows("""SELECT p.name,v.role, CASE WHEN v.role='Analyst' THEN
+                   (SELECT count(*) FROM executions e WHERE e.project_id=p.id AND e.status='failed') END AS failures,
+                   CASE WHEN v.role='Analyst' THEN (SELECT count(*) FROM executions e WHERE e.project_id=p.id AND e.status='passed') END AS passes,
+                   count(DISTINCT r.id) AS requirements, count(t.id) AS cases,
                    count(DISTINCT t.requirement_id) AS covered, count(CASE WHEN t.status='Approved' THEN 1 END) AS approved
                    FROM project_viewers v JOIN projects p ON v.project_id=p.id
                    LEFT JOIN requirements r ON p.id=r.project_id LEFT JOIN test_cases t ON t.requirement_id=r.id
-                   WHERE v.user_id=? AND p.archived_at='' GROUP BY p.id,p.name""", (request.state.user_id,))
+                   WHERE v.user_id=? AND p.archived_at='' GROUP BY p.id,p.name,v.role""", (request.state.user_id,))
 
 
 @app.post("/api/v1/test-cases/{case_id}/regenerate")

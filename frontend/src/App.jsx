@@ -1,3 +1,5 @@
+import Plans, { Theme } from './Plans'
+import { Reliability } from './RunTools'
 import { WorkspaceManager, Recovery, CaseFields, Versions, RequirementFields } from './WorkspaceManager'
 import { ProjectEditor, ReviewButton, ExportCases } from './ReviewTools'
 import AISettings from './AISettings'
@@ -169,7 +171,7 @@ function App() {
   }
 
   const nav = [
-    { group: 'Workspace', items: ['Overview','Requirements','Test cases','Automation','Executions','Reports'] },
+    { group: 'Workspace', items: ['Overview','Requirements','Test cases','Automation','Test suites','Executions','Reports'] },
     { group: 'Tools', items: ['AI assistant','Repositories','AI settings'] }
   ]
 
@@ -192,15 +194,17 @@ function App() {
     <main className="main-area"><header className="topbar"><div className="breadcrumbs"><span>Projects</span><span className="crumb-slash">/</span><b>{project?.name || 'Workspace'}</b><span className="crumb-slash">/</span><b className="current-crumb">{page}</b></div><div className="workspace-tools">
       <WorkspaceSearch pages={nav.flatMap(group=>group.items)} requirements={requirements} onPage={navigate}
         onRequirement={id=>{chooseReq(id); navigate('Requirements')}}/>
-      <WorkspaceManager api={api} project={project} user={user} onUser={setUser} onProject={(all,id)=>{setProjects(all);switchProject(id)}}/>
+      <Theme/><WorkspaceManager api={api} project={project} user={user} onUser={setUser} onProject={(all,id)=>{setProjects(all);switchProject(id)}}/>
       <button className="copilot" onClick={()=>setPage('AI assistant')}><Sparkles size={17}/> Ask AI</button></div></header>
       <div key={page+projectId} className="page-content">
+      {page==='Test suites'&&<Plans api={api} projectId={projectId} scripts={scripts} started={id=>{setRunId(id);setPage('Executions')}}/>}
       {page==='AI settings' && <AISettings api={api} onSaved={()=>{setChat(current=>current.slice(0,1));setMessage('')}}/>}
       {(page==='Overview'||page==='Reports') && <Overview onEdit={()=>setEditProject(true)} project={project} report={report}
         requirements={requirements} scripts={scripts} navigate={navigate} reports={page==='Reports'}
         onCreate={()=>setModal(project?'requirement':'project')}
         onRequirement={id=>{chooseReq(id);navigate('Requirements')}}
         openRun={id=>{setRunId(id);setPage('Executions')}}/>}
+      {page==='Reports'&&<Reliability report={report}/>}
       {page==='Requirements'&&<><PageHeader eyebrow="REQUIREMENT LIBRARY" title="Requirements" description="Define product behavior and acceptance criteria." action="New requirement" onAction={()=>setModal(projectId?'requirement':'project')}/><div className="content-panel">{requirements.length?<div className="table-list">{requirements.map(r => {
         const expanded = detailsOpen && activeReq === r.id
         const panelId = 'requirement-' + r.id
@@ -232,7 +236,7 @@ function App() {
       })}</div>:<Empty title="Your requirements live here." body="Add a requirement and create traceable tests from it." action="Add a requirement" onClick={()=>setModal(projectId?'requirement':'project')}/>}</div></>}
       {page==='Test cases'&&<><PageHeader eyebrow="QUALITY CHECKS" title="Test cases" description="Review and approve scenarios for each requirement." action={activeReq?<> <Plus size={16}/>Add test case</>:'Choose a requirement'} onAction={()=>activeReq?setModal('case'):setPage('Requirements')}/><div className="case-toolbar"><Dropdown label="Select requirement" value={activeReq} onChange={chooseReq} options={requirements.map(r=>({id:r.id,label:r.title}))}/><div className="search-box"><Search size={17}/> <input value={query} onChange={e=>setQuery(e.target.value)} aria-label="Search test cases" placeholder="Search test cases…"/></div><Dropdown label="Script style" options={[{id:'browser',label:'Browser test'},{id:'fixture',label:'Reusable fixture'},{id:'page-object',label:'Page object'},{id:'api',label:'API test'}]} value={style} onChange={setStyle}/><ExportCases items={filteredCases} requirement={selectedReq}/><span className="toolbar-count">{filteredCases.length} test cases</span><button className="secondary-btn" onClick={generate} disabled={!activeReq||loading}><Sparkles size={16}/>{loading?'Asking AI…':'Generate with AI'}</button></div><div className="content-panel case-list">{filteredCases.length?filteredCases.map(c=><article className="case-card" key={c.id}><div className="case-top"><span className="case-number">TC-{String(cases.indexOf(c)+1).padStart(3,'0')}</span><span className={`category category-${c.category.toLowerCase().replace(' ','-')}`}>{c.category}</span><span className="priority">{c.priority} priority</span><span className={`status status-${c.status.toLowerCase()}`}>{c.status}</span><button className="case-menu" title="Delete test case" aria-label="Delete test case" onClick={()=>setDeleteTarget(c)}><Trash2 size={17}/></button></div><h2>{c.title}</h2><p className="case-desc">{c.description}</p><div className="case-details"><div><label>PRECONDITIONS</label><p>{c.preconditions}</p></div><div><label>TEST STEPS</label><ol>{c.steps.map((s,i)=><li key={i}>{s}</li>)}</ol></div><div><label>EXPECTED RESULT</label><p>{c.expected_result}</p><label>SEVERITY</label><p>{c.severity||"Medium"}</p>{c.test_data&&<><label>TEST DATA</label><p>{c.test_data}</p></>}</div></div><div className="case-footer"><span><FileText size={15}/> {selectedReq?.title||'Requirement'}</span><div><button className="secondary-btn" onClick={()=>setModal(`editCase:${c.id}`)}>Edit case</button><button className="secondary-btn" disabled={!!revising} onClick={()=>regenerate(c)}>{revising===c.id?'Revising…':'Regenerate'}</button>{c.status==='Draft'?<><button className="approve-btn" onClick={()=>updateCase(c.id,{status:'Approved'})}><Check size={16}/>Approve</button><button className="secondary-btn" onClick={()=>updateCase(c.id,{status:'Rejected'})}>Reject</button></>:<button className="secondary-btn" onClick={()=>updateCase(c.id,{status:'Draft'})}>Move to draft</button>}<button className="secondary-btn" disabled={c.status!=='Approved'} onClick={()=>makeScript(c.id)}><CodeXml size={16}/>Generate script</button>{c.status==="Approved"&&<button className="secondary-btn" onClick={()=>setModal("script:"+c.id)}>Write script</button>}</div></div></article>):<Empty title={cases.length?'No matching test cases.':'No test cases yet.'} body={cases.length?'Try another title, category or status.':'Generate scenarios from a requirement, then review and approve them before use.'} action={cases.length?'Clear search':activeReq?'Generate test cases':'Choose a requirement'} onClick={()=>cases.length?setQuery(''):activeReq?generate():setPage('Requirements')}/>}</div></>}
       {page==='Automation'&&<><PageHeader eyebrow="PLAYWRIGHT" title="Automation" description="Review and approve Playwright scripts for local testing." action={activeReq?'View test cases':'Requirements'} onAction={()=>setPage(activeReq?'Test cases':'Requirements')}/><div className="notice-banner"><Info size={18}/><p><b>Scripts need review before they run.</b> Approve the test case, inspect the selectors and test data, then approve the script. Local scripts can access your files and network. Only run code you trust.</p></div><div className="content-panel script-list">{scripts.length?scripts.map(s=><ScriptCard key={s.id} script={s} onSave={async code=>{try{const updated=await api(`/scripts/${s.id}`,{method:'PATCH',body:JSON.stringify({code})});setScripts(scripts.map(x=>x.id===s.id?{...x,...updated}:x));flash('Script saved as a draft. Review and approve it before running.')}catch(e){flash(e.message)}}} onApprove={async()=>{try{const updated=await api(`/scripts/${s.id}/approve`,{method:'POST'});setScripts(scripts.map(x=>x.id===s.id?{...x,...updated}:x));flash('Script approved.')}catch(e){flash(e.message)}}} onExecute={()=>setRunTarget(s)}/>):<Empty title="Automation begins with an approved test." body="Approve a test case, then write or generate a Playwright script." action="Review test cases" onClick={()=>setPage('Test cases')}/>}</div></>}
-      {page==='Executions'&&<Executions initialRun={runId} key={projectId} projectId={projectId} api={api} onNavigate={setPage}/>}
+      {page==='Executions'&&<Executions onRefresh={()=>{refresh();setPage('Automation')}} initialRun={runId} key={projectId} projectId={projectId} api={api} onNavigate={setPage}/>}
 
       {page==='AI assistant'&&projectId&&<><PageHeader eyebrow="YOUR QA COPILOT" title="AI assistant" description="Talk through a requirement, test idea, or tricky edge case."/><div className="assistant-workspace"><div className="chat-panel"><div className="chat-heading"><span className="assistant-badge"><Sparkles size={18}/></span><div><b>Testflow assistant</b><small><i/> Ready to help</small></div>{chatMode && <span className="local-tag">{chatMode}</span>}</div><div className="chat-messages" ref={chatLog} role="log" aria-label="Assistant conversation">{chat.map((m,i)=><div className={`chat-message ${m.role}`} key={i}><span className="chat-avatar">{m.role==='assistant'?<Sparkles size={17}/>:initials(user.name)}</span><div className="answer-body"><p>{m.text}</p>{!!m.sources?.length && <details><summary>Source excerpts ({m.sources.length})</summary>{m.sources.map(path=><div key={path}>{path}</div>)}</details>}</div></div>)}</div><form className="chat-form" onSubmit={sendChat}>{repositories.length > 0 && <label className="source-option"><input type="checkbox" checked={includeSource} onChange={e=>setIncludeSource(e.target.checked)}/>Send matching source excerpts to my AI provider</label>}<textarea maxLength={3000} aria-label="Message" ref={chatInput} value={message} onChange={e=>setMessage(e.target.value)} placeholder="Ask about a requirement or test scenario…" rows="2"/><div><span>AI suggestions should be reviewed before use.</span><button className="primary-btn" disabled={!message.trim()||pendingChat||!projectId}>Send <ArrowUp size={16}/></button></div></form></div><aside className="assistant-tips" aria-label="Assistant suggestions"><h2>Things you can ask</h2>{['What edge cases should I cover for this requirement?','Help me make these acceptance criteria clearer.','What should I review before approving a script?'].map(x=><button key={x} onClick={()=>{setMessage(x);chatInput.current?.focus()}}>{x}<ArrowUpRight size={16}/></button>)}{chatMode==='local guidance' && <div className="honesty-note"><Info size={17}/><p>Using local guidance. Add a key or select Ollama in <button type="button" onClick={()=>navigate('AI settings')}>AI settings</button>.</p></div>}</aside></div></>}
       {page==='AI assistant'&&!projectId&&<><PageHeader title="AI assistant" description="Get help with your project’s requirements."/>
@@ -443,11 +447,13 @@ function ConnectRepository({ projectId, onClose, onAdded }) {
   const [more,setMore] = useState(true)
   const [device,setDevice] = useState('')
   const [linked,setLinked] = useState(false)
+  const [repoKey,setRepoKey]=useState('')
   async function authorize(action) {
     setBusy(true)
     setError('')
     try {
-      const data=await api('/auth/github'+action,{method:action?'POST':'DELETE'})
+      const data=await api('/auth/github'+action,{method:action?'POST':'DELETE',body:action==='/token'?JSON.stringify({token:repoKey}):undefined})
+      setRepoKey('')
       setDevice(data?.code||'')
       setLinked(!!data?.linked)
       setOptions([])
@@ -490,11 +496,16 @@ function ConnectRepository({ projectId, onClose, onAdded }) {
       <h2>Connect GitHub</h2>
       <p>Index up to 45 public files or 100 with a configured token. Only connect repositories you trust. Script generation may send source excerpts to your AI provider.</p>
       <div className="review-actions">
-        {linked ? <button type="button" className="secondary-btn" disabled={busy} onClick={()=>authorize('')}>Unlink GitHub locally</button> :
+        {linked ? <button type="button" className="secondary-btn" disabled={busy} onClick={()=>authorize('')}>Unlink GitHub</button> :
           <button type="button" className="secondary-btn" disabled={busy} onClick={()=>authorize('/start')}>{device?'New code':'Link GitHub'}</button>}
         {device && <><p>Enter <strong>{device}</strong> at <a target="_blank" rel="noreferrer" href="https://github.com/login/device">GitHub device login</a> to authorize public repository access.</p>
           <button type="button" className="secondary-btn" disabled={busy} onClick={()=>authorize('/verify')}>Check authorization</button></>}
       </div>
+      <details><summary>Private repository access</summary>
+        <p>Use a separate fine-grained token for selected repositories with read-only Contents access. Saving replaces your current GitHub connection.</p>
+        <label>GitHub token<input type="password" autoComplete="off" value={repoKey} onChange={e=>setRepoKey(e.target.value)}/></label>
+        <button className="secondary-btn" type="button" disabled={busy||!repoKey} onClick={()=>authorize('/token')}>Save GitHub token</button>
+      </details>
       {more && <button disabled={busy} type="button" className="secondary-btn" onClick={list}>{page===1?'Browse GitHub repositories':'Load more'}</button>}
       {!!options.length && <label>Accessible repositories
         <Dropdown label="Accessible repositories" value={options.find(n=>url==='https://github.com/'+n)||''}

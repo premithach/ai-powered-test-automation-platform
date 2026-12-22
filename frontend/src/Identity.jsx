@@ -1,11 +1,11 @@
 import {
-  LayoutDashboard, Files, ListChecks, CodeXml, PlayCircle, ChartNoAxesColumn,
+  Layers, LayoutDashboard, Files, ListChecks, CodeXml, PlayCircle, ChartNoAxesColumn,
   Sparkles, Settings2, GitBranch, ChevronRight, Activity
 } from 'lucide-react'
 
 const icons = {
   Overview: LayoutDashboard, Requirements: Files, 'Test cases': ListChecks,
-  Automation: CodeXml, Executions: PlayCircle, Reports: ChartNoAxesColumn,
+  'Test suites': Layers, Automation: CodeXml, Executions: PlayCircle, Reports: ChartNoAxesColumn,
   'AI settings': Settings2, 'AI assistant': Sparkles, Repositories: GitBranch,
 
 }

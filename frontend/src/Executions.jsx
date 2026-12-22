@@ -1,3 +1,4 @@
+import RunTools from './RunTools'
 import { ReviewButton, RunReport } from './ReviewTools'
 import { ArrowRight } from 'lucide-react'
 import { DisclosureIcon } from './Identity'
@@ -32,7 +33,7 @@ function Screenshot({ path }) {
   return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt="Browser screenshot" /></a>
 }
 
-function Run({ cloud, onCancel, api, run, path, expanded, toggle }) {
+function Run({ onRefresh, cloud, onCancel, api, run, path, expanded, toggle }) {
   const tone = failed(run) ? 'red' : active(run) ? 'blue' : run.status === 'passed' ? 'green' : ''
   return <article className="run-item">
     <button className="run-summary" aria-expanded={expanded} onClick={toggle}>
@@ -56,13 +57,14 @@ function Run({ cloud, onCancel, api, run, path, expanded, toggle }) {
       {run.investigation && <details><summary>Saved AI investigation</summary>
         {Object.entries(JSON.parse(run.investigation)).map(([key,value])=><p key={key}><strong>{key.replaceAll('_',' ')}</strong> · {Array.isArray(value)?value.join(' · '):value}</p>)}
       </details>}
+      <RunTools run={run} api={api} path={path+'/'+run.id} onRefresh={onRefresh}/>
       {run.logs && <pre tabIndex="0">{run.logs}</pre>}
       {!!run.screenshot_available && <Screenshot path={path + '/' + run.id + '/screenshot'} />}
     </div>}
   </article>
 }
 
-export default function Executions({ projectId, api, onNavigate, initialRun }) {
+export default function Executions({ onRefresh, projectId, api, onNavigate, initialRun }) {
   const [items, setItems] = useState(null)
   const [runner, setRunner] = useState(null)
   const [filter, setFilter] = useState('All')
@@ -118,7 +120,7 @@ export default function Executions({ projectId, api, onNavigate, initialRun }) {
         <button key={name} aria-pressed={filter === name} onClick={() => { setFilter(name); setSelected(null) }}>
           {name} <span>{items.filter(match).length}</span>
         </button>)}</div>
-      {visible.map(run => <Run cloud={runner?.hosted} onCancel={cancel} api={api} key={run.id} run={run} path={path} expanded={open === run.id}
+      {visible.map(run => <Run onRefresh={onRefresh} cloud={runner?.hosted} onCancel={cancel} api={api} key={run.id} run={run} path={path} expanded={open === run.id}
         toggle={() => setSelected(open === run.id ? '' : run.id)} />)}
       {!visible.length && <div className="run-empty"><h2>{items.length ? 'No matching runs' : 'No runs yet'}</h2>
         <p>{items.length ? 'Choose another filter to see more results.' : runner?.actions ? 'Choose Run test on an approved script in Automation.' : runner?.hosted ? 'Download an approved script from Automation and run it in your local Playwright project. Hosted workspaces do not run scripts or receive local results.' : 'Review and approve a script in Automation, then choose Run locally.'}</p></div>}

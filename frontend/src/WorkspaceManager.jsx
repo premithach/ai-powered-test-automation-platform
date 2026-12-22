@@ -121,10 +121,12 @@ export function WorkspaceManager({user,project,api,onUser,onProject}) {
             const body=JSON.stringify(Object.fromEntries(new FormData(form)))
             act(async()=>{setList(await api(path+'/viewers',{method:'POST',body}));form.reset()})
           }}>
+            <label>Report role<select name="role"><option>Viewer</option><option>Analyst</option></select></label>
+            <small>Viewers see coverage. Analysts also see pass and failure totals. Share again to update access.</small>
             <label>Viewer email<input name="email" type="email" required/></label>
             <button className="primary-btn" disabled={busy}>Share coverage</button>
           </form>
-          {list.map(v=><div className="manager-row" key={v.id}>{v.email}<button disabled={busy} className="secondary-btn" onClick={()=>act(async()=>setList(await api(path+'/viewers/'+v.id,{method:'DELETE'})))}>Revoke</button></div>)}
+          {list.map(v=><div className="manager-row" key={v.id}>{v.email} · {v.role}<button disabled={busy} className="secondary-btn" onClick={()=>act(async()=>setList(await api(path+'/viewers/'+v.id,{method:'DELETE'})))}>Revoke</button></div>)}
         </>}
         {tab==='Archives' && <>
           {project && <><p>Archive <strong>{project.name}</strong> to hide it from the project switcher and shared reports. You can restore it here.</p>
@@ -135,7 +137,7 @@ export function WorkspaceManager({user,project,api,onUser,onProject}) {
         </>}
         {tab==='Shared' && <>
           {!list.length && <div className="manager-empty"><Inbox/><strong>No shared reports yet</strong><span>Coverage reports shared with your email will appear here.</span></div>}
-          {list.map((p,i)=><div key={i} className="manager-row"><strong>{p.name}</strong><span>{p.covered}/{p.requirements} requirements covered · {p.approved}/{p.cases} cases approved</span></div>)}
+          {list.map((p,i)=><div key={i} className="manager-row"><strong>{p.name} · {p.role}</strong><span>{p.role==='Analyst'&&<>{p.passes} passed · {p.failures} failed · </>}{p.covered}/{p.requirements} requirements covered · {p.approved}/{p.cases} cases approved</span></div>)}
         </>}
         </div>
       </section>

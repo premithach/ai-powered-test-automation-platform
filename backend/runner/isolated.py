@@ -12,7 +12,8 @@ def update(logs, elapsed):
 
 if __name__ == "__main__":
     job = json.load(sys.stdin)
-    result = run_local(job["code"], update, job["browser"])
-    if result["screenshot"]:
-        result["screenshot"] = base64.b64encode(result["screenshot"]).decode()
+    result = run_local(job["code"], update, job["browser"],options=job.get("options"))
+    for key in ("screenshot","video","trace"):
+        if result[key]:
+            result[key] = base64.b64encode(result[key]).decode()
     print(json.dumps(result), flush=True)

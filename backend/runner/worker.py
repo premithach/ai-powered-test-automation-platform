@@ -1,5 +1,6 @@
 """Single local worker for reviewed, trusted Playwright scripts."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -13,8 +14,8 @@ load_dotenv(ROOT.parent / ".env")
 from runner.playwright_job import CLI, TIMEOUT, run_local as run_job
 
 
-def run_local(code, progress=None, browser="chromium"):
-    return run_job(code, progress, browser, timeout=TIMEOUT)
+def run_local(code, progress=None, browser="chromium", options=None):
+    return run_job(code, progress, browser, timeout=TIMEOUT,options=options)
 
 
 def claim_execution():
@@ -23,7 +24,7 @@ def claim_execution():
         return None
     with db() as c:
         job = c.execute("""
-            SELECT e.id,e.browser,e.code_hash,s.code,s.status script_status,t.status case_status
+            SELECT e.id,e.options,e.browser,e.code_hash,s.code,s.status script_status,t.status case_status
             FROM executions e JOIN projects p ON p.id=e.project_id
             LEFT JOIN scripts s ON s.id=e.script_id
             LEFT JOIN test_cases t ON t.id=s.test_case_id
@@ -50,19 +51,24 @@ def process_one():
                                   (logs, elapsed, job["id"])).rowcount)
 
     try:
-        result = run_local(job["code"], progress, **({"browser": job["browser"]} if job["browser"] != "chromium" else {}))
+        kwargs = {"browser":job["browser"]} if job["browser"]!="chromium" else {}
+        if job["options"]!="{}":
+            kwargs["options"]=json.loads(job["options"])
+        result = run_local(job["code"], progress, **kwargs)
     except Exception as exc:
         result = dict(status="runner_error", passed=0, failed=0, total=0, logs="",
                       error=f"Local runner error ({type(exc).__name__}). Check Node and Playwright.",
                       duration_ms=0, screenshot=None)
     with db() as c:
         c.execute("""UPDATE executions SET status=?,passed=?,failed=?,total=?,logs=?,error=?,
-                  duration_ms=?,screenshot=?,summary=? WHERE id=? AND status='running'""",
+                  duration_ms=?,screenshot=?,video=?,trace=?,flaky=?,summary=? WHERE id=? AND status='running'""",
                   tuple(result[k] for k in ("status", "passed", "failed", "total", "logs", "error",
                                              "duration_ms", "screenshot")) +
-                  (f"Local run {result['status'].replace('_', ' ')}.", job["id"]))
+                  (result.get("video"),result.get("trace"),result.get("flaky",0),f"Local run {result['status'].replace('_', ' ')}.", job["id"]))
         c.execute("""UPDATE executions SET status='cancelled',summary='Cancelled by user.'
                      WHERE id=? AND status='cancelling'""", (job["id"],))
+    from app.delivery import deliver
+    deliver(job["id"])
     return True
 
 
@@ -79,6 +85,11 @@ if __name__ == "__main__":
         connection.execute("""UPDATE executions SET status='cancelled',summary='Worker interrupted during cancellation.'
                               WHERE status='cancelling' AND project_id IN (SELECT id FROM projects WHERE owner_id=?)""", (owner,))
     print("Local Playwright worker ready. Run only trusted scripts.")
+    from app.plans import tick
+    next_check=0
     while True:
+        if time.monotonic()>=next_check:
+            tick(hosted=False)
+            next_check=time.monotonic()+60
         if not process_one():
             time.sleep(1)
