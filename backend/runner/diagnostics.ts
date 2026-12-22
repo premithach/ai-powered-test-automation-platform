@@ -22,3 +22,14 @@ test.beforeEach(async ({ context }) => {
     if (response.status() >= 400) console.error('[http]', response.status(), location(response.url()))
   })
 })
+
+
+// Short WebKit tests can close before the first painted frame reaches the encoder.
+// Keep only the recorded browser open briefly after assertions have completed.
+test.afterEach(async ({ context, browserName }) => {
+  if (browserName !== 'webkit' || process.env.TESTFLOW_RECORD !== 'on') return
+  const page = context.pages().find(candidate => !candidate.isClosed())
+  if (!page || !page.video()) return
+  await page.screenshot({ timeout: 1500 }).catch(() => undefined)
+  await new Promise(resolve => setTimeout(resolve, 800))
+})
