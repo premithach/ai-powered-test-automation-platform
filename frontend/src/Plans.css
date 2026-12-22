@@ -46,3 +46,7 @@
 [data-theme=dark] :is(.plan-box article,.run-item){border-color:var(--line)}
 [data-theme=dark] .run-state:not(.red,.green,.blue){color:#242338}
 [data-theme=dark] .auth-error{color:#a62e46!important}
+
+[data-theme=dark] :is(.plan-box input,.plan-box .picker,.plans .picker,.plans input[type=url],.plans input:not([type])){background:#171827!important;color:#eaeafa!important;border-color:var(--line)!important}
+[data-theme=dark] :is(.manager-row,.manager-tabs,.manager-profile,.run-setup,.run-panel,.plan-box){border-color:var(--line)!important}
+[data-theme=dark] .picker-menu .picker-option:hover{background:#393455!important}

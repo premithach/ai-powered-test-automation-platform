@@ -70,7 +70,7 @@ def test_integrations_and_review(client,monkeypatch):
     smtp.return_value.__enter__.return_value.send_message.assert_called_once()
     assert post.call_count==2
     assert "QA-1" in client.get(url+"/executions",headers=h).json()[0]["delivery"]
-    monkeypatch.setattr(providers,"complete",lambda *a:json.dumps({"old":"getByRole('heading')","new":"getByText('Ready')"}))
+    monkeypatch.setattr(providers,"complete",lambda *a:json.dumps({"old":"getByRole('heading')","new":"page.getByText('Ready')"}))
     proposal=client.post(url+"/executions/"+eid+"/repair",headers=h).json()
     path="/api/v1/scripts/"+suite["scripts"][0]+"/repair"
     assert client.post(path,headers=h,json=proposal).json()["status"]=="Draft"
