@@ -33,6 +33,41 @@ def tail(path):
         return re.sub(r"\x1b\[[0-9;]*m", "", stream.read(64000).decode("utf8", "replace")).replace("\0", "")
 
 
+def encode_webkit(work, env):
+    """Encode sampled page frames with the FFmpeg distributed with Playwright."""
+    root = work / "results"
+    frames = [f for f in root.rglob("frame-*.jpg") if f.is_file() and not f.is_symlink()
+              and f.resolve().is_relative_to(work.resolve()) and re.fullmatch(r"frame-\d+.jpg", f.name)
+              and f.stat().st_size <= 500000]
+    if not frames:
+        return None
+    last = max(frames, key=lambda path:path.stat().st_mtime_ns)
+    samples = sorted((int(f.stem[6:]),f) for f in frames if f.parent == last.parent)
+    home = Path(os.getenv("LOCALAPPDATA", Path.home()/".cache")) if os.name=="nt" else Path.home()/".cache"
+    browsers = Path(os.getenv("PLAYWRIGHT_BROWSERS_PATH") or home/"ms-playwright")
+    executable = "ffmpeg-win64.exe" if os.name=="nt" else "ffmpeg-mac" if os.sys.platform=="darwin" else "ffmpeg-linux"
+    binary = next(browsers.glob("ffmpeg-*/"+executable),None) or shutil.which("ffmpeg")
+    if not binary:
+        return None
+    output=work/"capture.webm"
+    with tempfile.TemporaryFile() as stream:
+        for index,(timestamp,path) in enumerate(samples):
+            frame=path.read_bytes()
+            delta=samples[index+1][0]-timestamp if index+1<len(samples) else 1000
+            for _ in range(max(1,min(12,round(delta/250)))):
+                stream.write(frame)
+        stream.seek(0)
+        try:
+            subprocess.run([str(binary),"-loglevel","error","-f","image2pipe","-framerate","4",
+                            "-vcodec","mjpeg","-i","pipe:0","-an","-vcodec","libvpx-vp9","-cpu-used","8",
+                            "-deadline","realtime","-pix_fmt","yuv420p","-f","webm",str(output)],
+                           stdin=stream,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                           env=env,check=True,timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            return None
+    return output.read_bytes() if output.stat().st_size<=4000000 else None
+
+
 def run_local(code, progress=None, browser="chromium", timeout=TIMEOUT, options=None):
     if browser not in {"chromium","firefox","webkit"}: raise ValueError("Invalid browser")
     # Keep provider keys and database credentials out of the child environment.
@@ -45,6 +80,9 @@ def run_local(code, progress=None, browser="chromium", timeout=TIMEOUT, options=
         env["TEST_BASE_URL"]=env["PLAYWRIGHT_BASE_URL"]=options["url"]
     env["TESTFLOW_RETRIES"]=str(options.get("retries",0))
     env["TESTFLOW_RECORD"]="on" if options.get("record") else "off"
+    capture = browser=="webkit" and options.get("record")
+    if capture:
+        env["TESTFLOW_PAGE_CAPTURE"]="1"
     with tempfile.TemporaryDirectory(dir=ROOT, prefix="run-") as folder:
         work = Path(folder)
         shutil.copy(ROOT / "diagnostics.ts", work)
@@ -95,5 +133,5 @@ def run_local(code, progress=None, browser="chromium", timeout=TIMEOUT, options=
                         return path.read_bytes()
             return None
 
-        return dict(video=recording("*.webm"), trace=recording("trace.zip"), flaky=stats.get("flaky",0), status=status, passed=passed, failed=failed, total=total, logs=logs,
+        return dict(video=encode_webkit(work,env) if capture else recording("*.webm"), trace=recording("trace.zip"), flaky=stats.get("flaky",0), status=status, passed=passed, failed=failed, total=total, logs=logs,
                     error=error, duration_ms=int((time.monotonic() - start) * 1000), screenshot=screenshot)

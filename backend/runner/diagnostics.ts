@@ -23,13 +23,36 @@ test.beforeEach(async ({ context }) => {
   })
 })
 
-
-// Short WebKit tests can close before the first painted frame reaches the encoder.
-// Keep only the recorded browser open briefly after assertions have completed.
-test.afterEach(async ({ context, browserName }) => {
+// Linux WebKit's native screencast can emit blank frames on headless hosts.
+// Sample the rendered page directly for the WebKit recording instead.
+let stopCapture: (() => Promise<void>) | undefined
+test.beforeEach(async ({context,browserName},info)=>{
   if (browserName !== 'webkit' || process.env.TESTFLOW_RECORD !== 'on') return
-  const page = context.pages().find(candidate => !candidate.isClosed())
-  if (!page || !page.video()) return
-  await page.screenshot({ timeout: 1500 }).catch(() => undefined)
-  await new Promise(resolve => setTimeout(resolve, 800))
+  const {writeFile} = await import('node:fs/promises')
+  let capturing=false, stopped=false
+  const start=Date.now()
+  async function capture(){
+    const page=context.pages().find(candidate=>!candidate.isClosed() && candidate.url()!=='about:blank') || context.pages()[0]
+    if(stopped || capturing || !page || page.isClosed()) return
+    capturing=true
+    try{
+      const frame=await page.screenshot({type:'jpeg',quality:68,timeout:1200,scale:'css'})
+      if(frame.length<=500000 && !stopped)
+        await writeFile(info.outputPath('frame-'+(Date.now()-start)+'.jpg'),frame)
+    }catch { /* The page may be navigating or closing. */ }
+    finally{capturing=false}
+  }
+  const timer=setInterval(capture,250)
+  stopCapture=async()=>{
+    clearInterval(timer)
+    while(capturing) await new Promise(resolve=>setTimeout(resolve,20))
+    await capture()
+    stopped=true
+  }
+})
+
+test.afterEach(async ()=>{
+  const stop=stopCapture
+  stopCapture=undefined
+  await stop?.()
 })

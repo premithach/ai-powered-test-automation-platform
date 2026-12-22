@@ -93,7 +93,9 @@ def test_cross_browser_diagnostics():
             await page.setContent('<title>Local</title><script>console.error("test-error")</script>')
             await expect(page).toHaveTitle(title)
           })
-        """, browser=browser)
+        """, browser=browser, options={"record":True})
+        assert result["trace"] and result["trace"].startswith(b"PK")
+        assert result["video"] and result["video"].startswith(b"\x1aE")
         assert result["status"] == "passed", result["logs"]
         assert "[http] 404" in result["logs"]
         assert "test-error" in result["logs"]
