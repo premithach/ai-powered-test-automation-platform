@@ -18,7 +18,7 @@ _session_factory: sessionmaker[Session] | None = None
 
 
 def database_url() -> str:
-    value = os.getenv("DATABASE_URL")
+    value = os.getenv("TESTFLOW_PRIMARY_URL") or os.getenv("DATABASE_URL")
     if value:
         return value
     path = Path(os.getenv("DATABASE_PATH", Path(__file__).resolve().parents[1] / "data" / "workspace.db"))
@@ -51,7 +51,7 @@ def configure_database(url: str | Path | None = None) -> Engine:
         if target.endswith(":memory:"):
             kwargs["poolclass"] = StaticPool
     _url = target
-    _engine = create_engine(target, **kwargs)
+    _engine = create_engine(target, hide_parameters=True, **kwargs)
     _session_factory = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
 
@@ -98,6 +98,11 @@ def db():
     assert _session_factory is not None
     session = _session_factory()
     try:
+        if os.getenv("RENDER_SERVICE_ID") and not os.getenv("TESTFLOW_PRIMARY_URL") and session.get_bind().dialect.name == "postgresql":
+            session.execute(text("SELECT pg_advisory_xact_lock_shared(723091)"))
+            if session.scalar(text("SELECT to_regclass('public.migrated_readonly')")):
+                from fastapi import HTTPException
+                raise HTTPException(503, "Storage migration in progress. Retry shortly.")
         yield Connection(session)
         session.commit()
     except Exception:

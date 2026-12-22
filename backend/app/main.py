@@ -232,6 +232,8 @@ def me(request:Request):
 def health():
     result = {"status": "healthy", "message": "Testflow API is ready", "database": "postgresql" if "postgresql" in current_database_url() else "sqlite"}
     if os.getenv("RENDER_GIT_COMMIT"):
+        if os.getenv("TESTFLOW_PRIMARY_URL"):
+            result["storage"] = "external-postgres"
         result["revision"] = os.environ["RENDER_GIT_COMMIT"][:12]
     return result
 

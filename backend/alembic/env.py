@@ -1,5 +1,4 @@
 from logging.config import fileConfig
-import os
 from pathlib import Path
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -11,7 +10,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
-url = normalize_database_url(os.getenv("DATABASE_URL") or database_url())
+url = normalize_database_url(database_url())
 config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 target_metadata = Base.metadata
 

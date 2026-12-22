@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 def create_app():
     secret = os.environ.get("TESTFLOW_HOST_SECRET", "")
-    if len(secret) < 32 or not os.environ.get("DATABASE_URL"):
+    if len(secret) < 32 or not (os.getenv("TESTFLOW_PRIMARY_URL") or os.getenv("DATABASE_URL")):
         raise RuntimeError("Set DATABASE_URL and a persistent random TESTFLOW_HOST_SECRET")
     os.environ["AI_SETTINGS_KEY"] = base64.urlsafe_b64encode(
         hashlib.sha256(secret.encode()).digest()
@@ -20,6 +20,8 @@ def create_app():
     if os.getenv("RENDER_SERVICE_ID") == "srv-dcjrhfl9el5s73aljc70" or os.getenv("RENDER_EXTERNAL_HOSTNAME") == "testflow-k0bn.onrender.com":
         os.environ.setdefault("TESTFLOW_ACTIONS_OWNER", "06b56acb-5bc1-4d12-a275-f85a8347b0b5")
     from app.main import app
+    from app.cutover import migrate
+    migrate()
     app.state.hosted = True
 
     dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"
