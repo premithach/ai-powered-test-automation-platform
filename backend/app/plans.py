@@ -1,4 +1,5 @@
 """Project suites and immutable run settings for local and GitHub workers."""
+import csv, io
 import hashlib
 import json
 import os
@@ -27,6 +28,20 @@ class Suite(BaseModel):
     environment: Environment = "QA"
     retries: int = Field(0, ge=0, le=2)
     record: bool = False
+    ci: bool = False
+    dataset: str = Field("", max_length=5000)
+
+    @field_validator("dataset")
+    @classmethod
+    def valid_data(cls, value):
+        if value.strip():
+            rows = list(csv.reader(io.StringIO(value.strip())))
+            if not 2 <= len(rows) <= 4 or not rows[0] or any(len(row) != len(rows[0]) for row in rows):
+                raise ValueError("CSV needs headers and 1–3 matching rows")
+            if len(set(rows[0])) != len(rows[0]) or any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,49}", k) for k in rows[0]):
+                raise ValueError("Use distinct identifier headers")
+        return value.strip()
+
     hour: int = Field(-1, ge=-1, le=23)
 
 
@@ -84,7 +99,7 @@ def approved(c, pid, suite):
 def save_plan(project_id: str, body: Plan, request: Request):
     from app.delivery import channels
     enabled = allowed(request.state.user_id, getattr(request.app.state,"hosted",False))
-    if not enabled and (body.alerts or any(s.hour>=0 for s in body.suites)):
+    if not enabled and (body.alerts or any(s.ci or s.hour>=0 for s in body.suites)):
         raise HTTPException(403,"Schedules and alerts require a configured runner.")
     if set(body.alerts)-set(channels()):
         raise HTTPException(422,"Configure the notification service first.")
@@ -96,6 +111,7 @@ def save_plan(project_id: str, body: Plan, request: Request):
         for suite in body.suites:
             approved(c,project_id,suite)
         data = body.model_dump()
+        data["ci_last"] = old.get("ci_last",{})
         data["last"] = {s.name:old["last"][s.name] for s in body.suites if s.name in old.get("last",{})}
         c.execute("UPDATE projects SET plan=? WHERE id=?", (json.dumps(data),project_id))
     return get_plan(project_id,request)
@@ -114,18 +130,21 @@ def launch(pid, uid, suite, hosted, day=None):
         c.execute("UPDATE projects SET name=name WHERE id=?", (pid,))
         plan = read_plan(c,pid)
         if day:
-            if (suite.model_dump() not in plan.get("suites",[]) or plan.get("last",{}).get(suite.name)==day):
+            if (suite not in Plan.model_validate(plan).suites or plan.get("ci_last" if day.startswith("ci-") else "last",{}).get(suite.name)==day):
                 return []
-            plan.setdefault("last",{})[suite.name]=day
+            plan.setdefault("ci_last" if day.startswith("ci-") else "last",{})[suite.name]=day
             c.execute("UPDATE projects SET plan=? WHERE id=?",(json.dumps(plan),pid))
         scripts = approved(c,pid,suite)
         count = c.execute("""SELECT count(*) FROM executions e JOIN projects p ON e.project_id=p.id
              WHERE p.owner_id=? AND e.status IN ('running','queued','cancelling')""",(uid,)).scalar()
-        if count+len(scripts)>3:
+        dataset = list(csv.DictReader(io.StringIO(suite.dataset))) or [{}]
+        if count+len(scripts)*len(dataset)>3:
             raise HTTPException(429,"Three runs can be active at once. Wait for active runs to finish.")
         options = dict(suite=suite.name,environment=suite.environment,retries=suite.retries,
                        record=suite.record,url=plan.get("urls",{}).get(suite.environment,""))
-        for sid,code in scripts:
+        for sid,code,data in ((sid,code,row) for sid,code in scripts for row in dataset):
+            if data:
+                options["data"] = data
             eid = str(uuid.uuid4())
             ids.append(eid)
             c.execute("""INSERT INTO executions(id,project_id,script_id,status,passed,failed,total,summary,created_at,
@@ -144,7 +163,7 @@ def batch(project_id: str, body: Suite, request: Request):
     return launch(project_id,request.state.user_id,body,getattr(request.app.state,"hosted",False))
 
 
-def tick(hosted=True):
+def tick(hosted=True, event=None):
     owner=os.getenv("TESTFLOW_ACTIONS_OWNER" if hosted else "LOCAL_RUNNER_USER_ID")
     if not owner or not allowed(owner,hosted) or (hosted and not os.getenv("TESTFLOW_ACTIONS_TOKEN")):
         return 0
@@ -154,12 +173,20 @@ def tick(hosted=True):
     count=0
     for pid,raw in projects:
         for suite in Plan.model_validate_json(raw).suites:
-            if 0<=suite.hour<=now.hour:
+            if (suite.ci if event else 0<=suite.hour<=now.hour):
                 try:
-                    count+=len(launch(pid,owner,suite,hosted,now.date().isoformat()))
+                    count+=len(launch(pid,owner,suite,hosted,event or now.date().isoformat()))
                 except HTTPException:
                     continue
     return count
+
+
+@router.post("/actions/ci")
+def trigger_ci(request: Request):
+    if not getattr(request.app.state,"hosted",False):
+        raise HTTPException(403)
+    claims = actions.verify(request.headers.get("authorization","").removeprefix("Bearer "), "ci", scheduler=True, ci=True)
+    return {"queued": tick(event="ci-"+str(claims["run_id"]))}
 
 
 @router.post("/actions/schedule")

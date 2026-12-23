@@ -161,3 +161,11 @@ class ProviderUsage(Base):
     reported: Mapped[int] = mapped_column(BigInteger, nullable=False)
     tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
     elapsed_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class ReviewEvent(Base):
+    __tablename__ = "review_events"
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[str] = mapped_column(String)
+    payload: Mapped[str] = mapped_column(Text)

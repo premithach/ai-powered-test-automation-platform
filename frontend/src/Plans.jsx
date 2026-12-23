@@ -3,7 +3,7 @@ import { CalendarClock, Layers, Globe, Bell, Play, Moon, Sun } from 'lucide-reac
 import Dropdown from './Dropdown'
 import './Plans.css'
 
-const fresh = () => ({name:'', scripts:[], browser:'chromium', environment:'QA', retries:0, hour:-1, record:false})
+const fresh = () => ({name:'', scripts:[], browser:'chromium', environment:'QA', retries:0, hour:-1, record:false, ci:false, dataset:""})
 const targets = ['Dev','QA','UAT','Production']
 const toggle = (items,item) => items.includes(item) ? items.filter(x=>x!==item) : [...items,item]
 const clock = hour => String(hour).padStart(2,'0')+':00 UTC'
@@ -77,6 +77,9 @@ export default function Plans({api,projectId,scripts,started}) {
         <small>{plan.urls[draft.environment]||'Runner default URL'} · Absolute URLs in scripts stay unchanged.</small>
         {draft.hour>=0&&<small>Daily at the first hourly check after {clock(draft.hour)}. Saving activates the schedule. A due suite can run today.</small>}
         <label className="plan-check"><input type="checkbox" checked={draft.record} onChange={()=>patch({record:!draft.record})}/>Save video and trace</label>
+        <label className="plan-check"><input type="checkbox" checked={!!draft.ci} onChange={()=>patch({ci:!draft.ci})}/>Run on main pushes and internal pull requests</label>
+        <label>Data rows · optional CSV<textarea value={draft.dataset||''} placeholder={'city,language\nParis,fr'} onChange={e=>patch({dataset:e.target.value})}/></label>
+        <small>Read JSON.parse(process.env.TESTFLOW_DATA) in your script. Three script and row combinations maximum. Use synthetic data only.</small>
         <small>Recordings can contain page data. Files over 4 MB are omitted. Run only trusted scripts.</small>
         <div className="plan-buttons"><button disabled={busy||!draft.scripts.length||!!missing.length} className="primary-btn">Save suite</button>
         {index>=0&&<button type="button" className="secondary-btn" onClick={reset}>Cancel</button>}</div>

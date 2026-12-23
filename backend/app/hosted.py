@@ -20,8 +20,7 @@ def create_app():
     if os.getenv("RENDER_SERVICE_ID") == "srv-dcjrhfl9el5s73aljc70" or os.getenv("RENDER_EXTERNAL_HOSTNAME") == "testflow-k0bn.onrender.com":
         os.environ.setdefault("TESTFLOW_ACTIONS_OWNER", "06b56acb-5bc1-4d12-a275-f85a8347b0b5")
     from app.main import app
-    from app.cutover import migrate
-    migrate()
+
     app.state.hosted = True
 
     dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"

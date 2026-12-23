@@ -1,3 +1,4 @@
+import {Board} from './Lab'
 import { useEffect, useRef, useState } from 'react'
 import { Settings2, X, UserRound, UsersRound, Archive, Files, ShieldCheck, Inbox } from 'lucide-react'
 import Modal from './Modal'
@@ -121,8 +122,8 @@ export function WorkspaceManager({user,project,api,onUser,onProject}) {
             const body=JSON.stringify(Object.fromEntries(new FormData(form)))
             act(async()=>{setList(await api(path+'/viewers',{method:'POST',body}));form.reset()})
           }}>
-            <label>Report role<select name="role"><option>Viewer</option><option>Analyst</option></select></label>
-            <small>Viewers see coverage. Analysts also see pass and failure totals. Share again to update access.</small>
+            <label>Report role<select name="role"><option>Viewer</option><option>Analyst</option><option>Reviewer</option></select></label>
+            <small>Viewers see coverage. Analysts also see pass and failure totals. Reviewers can edit defects and read all board comments. Share again to update access.</small>
             <label>Viewer email<input name="email" type="email" required/></label>
             <button className="primary-btn" disabled={busy}>Share coverage</button>
           </form>
@@ -135,7 +136,7 @@ export function WorkspaceManager({user,project,api,onUser,onProject}) {
           {!list.length && <div className="manager-empty"><Archive/>No archived projects yet</div>}
           {list.map(p=><div className="manager-row" key={p.id}>{p.name}<button disabled={busy} className="secondary-btn" onClick={()=>act(()=>archive(p.id,true))}>Restore</button></div>)}
         </>}
-        {tab==='Shared' && <>
+        {tab==='Shared' && <>{list.filter(x=>x.role==='Reviewer').map(x=><details key={x.id}><summary>{x.name} defects</summary><Board api={api} pid={x.id}/></details>)}
           {!list.length && <div className="manager-empty"><Inbox/><strong>No shared reports yet</strong><span>Coverage reports shared with your email will appear here.</span></div>}
           {list.map((p,i)=><div key={i} className="manager-row"><strong>{p.name} · {p.role}</strong><span>{p.role==='Analyst'&&<>{p.passes} passed · {p.failures} failed · </>}{p.covered}/{p.requirements} requirements covered · {p.approved}/{p.cases} cases approved</span></div>)}
         </>}

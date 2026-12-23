@@ -69,3 +69,5 @@ tokenizers>=0.21,<1
 numpy>=2,<3
 
 PyJWT[crypto]==2.15.1
+
+XlsxWriter==3.3.7

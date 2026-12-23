@@ -9,7 +9,7 @@ import re
 import secrets
 import shutil
 import subprocess
-from app import plans, actions, providers, reviews, github, semantic
+from app import lab, plans, actions, providers, reviews, github, semantic
 from app.github import source_allowed
 import io
 import zipfile
@@ -50,6 +50,7 @@ app.include_router(providers.router)
 app.include_router(github.router)
 app.include_router(actions.router)
 app.include_router(plans.router)
+app.include_router(lab.router)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["*"], allow_headers=["*"])
 
 @app.middleware("http")
@@ -416,9 +417,17 @@ def request_generated_cases(config: providers.Connection, requirement: dict[str,
     return batch
 
 @app.post("/api/v1/requirements/{requirement_id}/generate-test-cases")
-def generate_cases(requirement_id: str, request: Request):
+def generate_cases(requirement_id: str, request: Request, evidence: str = ''):
     req=row("SELECT id,project_id,title,description,acceptance_criteria,status,created_at,source_filename,business_rules,preconditions,expected_outcomes,(attachment IS NOT NULL) AS has_attachment FROM requirements WHERE id=?",(requirement_id,))
     if not req: raise HTTPException(404,"Requirement not found")
+    if evidence:
+        run = row("""SELECT e.logs FROM executions e JOIN scripts s ON e.script_id=s.id
+            JOIN test_cases t ON s.test_case_id=t.id WHERE t.requirement_id=? AND e.id=? AND e.project_id=?""",
+            (requirement_id,evidence,req["project_id"]))
+        outline = next((line for line in run["logs"].splitlines() if "[page-outline]" in line), "") if run else ""
+        if not outline:
+            raise HTTPException(422,"Page outline unavailable")
+        req["description"] += "\nObserved public page labels and headings: " + outline[:4000]
     batch = request_generated_cases(providers.resolve(request.state.user_id), req)
     created = []
     with db() as c:
@@ -1078,7 +1087,7 @@ def attachment(requirement_id: str):
 
 
 class ViewerInput(BaseModel):
-    role: Literal["Viewer","Analyst"] = "Viewer"
+    role: Literal["Viewer","Analyst","Reviewer"] = "Viewer"
     email: str
 
 
@@ -1107,7 +1116,7 @@ def revoke(project_id: str, viewer_id: str):
 
 @app.get("/api/v1/auth/shared")
 def shared(request: Request):
-    return rows("""SELECT p.name,v.role, CASE WHEN v.role='Analyst' THEN
+    return rows("""SELECT p.id,p.name,v.role, CASE WHEN v.role='Analyst' THEN
                    (SELECT count(*) FROM executions e WHERE e.project_id=p.id AND e.status='failed') END AS failures,
                    CASE WHEN v.role='Analyst' THEN (SELECT count(*) FROM executions e WHERE e.project_id=p.id AND e.status='passed') END AS passes,
                    count(DISTINCT r.id) AS requirements, count(t.id) AS cases,

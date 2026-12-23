@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, inspect
 def test_initial_migration_up_and_down_uses_only_temporary_sqlite(tmp_path):
     database = tmp_path / "migration-test.sqlite3"
     env = os.environ.copy()
+    env.pop("TESTFLOW_PRIMARY_URL", None)
     env["DATABASE_URL"] = f"sqlite:///{database.as_posix()}"
     alembic = [sys.executable, "-m", "alembic", "-c", "alembic.ini"]
 
@@ -15,7 +16,7 @@ def test_initial_migration_up_and_down_uses_only_temporary_sqlite(tmp_path):
     engine = create_engine(env["DATABASE_URL"])
     assert set(inspect(engine).get_table_names()) == {
         "alembic_version", "users", "projects", "sessions", "requirements", "test_cases",
-        "scripts", "executions", "repositories", "repository_files", "ai_settings", "project_viewers", "provider_usage",
+        "scripts", "executions", "repositories", "repository_files", "ai_settings", "project_viewers", "provider_usage", "review_events",
     }
     assert {column["name"] for column in inspect(engine).get_columns("executions")} >= {
         "script_id", "logs", "error", "duration_ms", "screenshot",

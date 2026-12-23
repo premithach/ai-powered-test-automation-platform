@@ -1,3 +1,4 @@
+import Lab from './Lab'
 import Plans, { Theme } from './Plans'
 import { Reliability } from './RunTools'
 import { WorkspaceManager, Recovery, CaseFields, Versions, RequirementFields } from './WorkspaceManager'
@@ -172,7 +173,7 @@ function App() {
 
   const nav = [
     { group: 'Workspace', items: ['Overview','Requirements','Test cases','Automation','Test suites','Executions','Reports'] },
-    { group: 'Tools', items: ['AI assistant','Repositories','AI settings'] }
+    { group: 'Tools', items: ['Quality lab','AI assistant','Repositories','AI settings'] }
   ]
 
   if (!authReady) return <div className="auth-loading">Opening your workspace…</div>
@@ -197,6 +198,7 @@ function App() {
       <Theme/><WorkspaceManager api={api} project={project} user={user} onUser={setUser} onProject={(all,id)=>{setProjects(all);switchProject(id)}}/>
       <button className="copilot" onClick={()=>setPage('AI assistant')}><Sparkles size={17}/> Ask AI</button></div></header>
       <div key={page+projectId} className="page-content">
+      {page==='Quality lab'&&projectId&&<Lab key={projectId} pid={projectId} api={api} requirements={requirements} refresh={refresh} scripts={scripts}/>}
       {page==='Test suites'&&<Plans api={api} projectId={projectId} scripts={scripts} started={id=>{setRunId(id);setPage('Executions')}}/>}
       {page==='AI settings' && <AISettings api={api} onSaved={()=>{setChat(current=>current.slice(0,1));setMessage('')}}/>}
       {(page==='Overview'||page==='Reports') && <Overview onEdit={()=>setEditProject(true)} project={project} report={report}

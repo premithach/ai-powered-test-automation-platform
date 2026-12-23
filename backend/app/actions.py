@@ -63,11 +63,14 @@ def dispatch(eid):
                          WHERE id=? AND status='queued'""", (eid,))
 
 
-def verify(token, eid, scheduler=False):
+def verify(token, eid, scheduler=False, ci=False):
     if token.count(".") != 2:
         raise HTTPException(403, "Missing runner identity")
     expected = WORKFLOW.replace("testflow.yml","schedule.yml") if scheduler else WORKFLOW
     events = ("schedule","workflow_dispatch") if scheduler else ("workflow_dispatch",)
+    if ci:
+        expected = WORKFLOW.replace("testflow.yml","quality.yml")
+        events = ("push","pull_request_target")
     try:
         key = KEYS.get_signing_key_from_jwt(token).key
         claims = jwt.decode(token, key, algorithms=["RS256"], issuer=ISSUER,
@@ -78,6 +81,7 @@ def verify(token, eid, scheduler=False):
             or claims.get("event_name") not in events or claims.get("ref") != "refs/heads/main"
             or claims.get("repository") != REPO or claims.get("job_workflow_ref", expected) != expected):
         raise HTTPException(403, "Unexpected workflow")
+    return claims
 
 
 def ticket(eid):

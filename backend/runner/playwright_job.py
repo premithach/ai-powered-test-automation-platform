@@ -79,6 +79,9 @@ def run_local(code, progress=None, browser="chromium", timeout=TIMEOUT, options=
     if options.get("url"):
         env["TEST_BASE_URL"]=env["PLAYWRIGHT_BASE_URL"]=options["url"]
     env["TESTFLOW_RETRIES"]=str(options.get("retries",0))
+    if options.get("record"):
+        env["TESTFLOW_SCREENSHOTS"]="on"
+    env["TESTFLOW_DATA"]=json.dumps(options.get("data",{}))
     env["TESTFLOW_RECORD"]="on" if options.get("record") else "off"
     capture = browser=="webkit" and options.get("record")
     if capture:

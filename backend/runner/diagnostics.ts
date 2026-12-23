@@ -56,3 +56,25 @@ test.afterEach(async ()=>{
   stopCapture=undefined
   await stop?.()
 })
+
+// Lightweight checks on the final document, without logging page content.
+test.afterEach(async ({context})=>{
+  for (const page of context.pages()) {
+    if (page.isClosed() || page.url()==='about:blank') continue
+    try {
+      const metrics = await page.evaluate(()=>{
+        const nav=performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming
+        return {
+          loadMs:Math.round(nav?.loadEventEnd || 0),
+          domMs:Math.round(nav?.domContentLoadedEventEnd || 0),
+          resources:performance.getEntriesByType('resource').length,
+          missingAlt:document.querySelectorAll('img:not([alt])').length,
+          missingLanguage:!document.documentElement.lang,
+          missingTitle:!document.title.trim(),
+          unlabeledFields:[...document.querySelectorAll<HTMLInputElement>('input:not([type=hidden]),textarea,select')].filter(el=>!el.labels?.length&&!el.getAttribute('aria-label')&&!el.getAttribute('aria-labelledby')).length
+        }
+      })
+      console.log('[quality]',JSON.stringify(metrics))
+    } catch { /* Navigation may have disposed the document. */ }
+  }
+})
