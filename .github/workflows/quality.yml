@@ -1,0 +1,20 @@
+name: Run opted-in Testflow suites
+on:
+  push:
+    branches: [main]
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  id-token: write
+jobs:
+  trigger:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Dispatch approved suites without checking out PR code
+        run: |
+          token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=testflow%3Aci" | jq -er .value)
+          echo "::add-mask::$token"
+          curl --retry 2 --max-time 90 -fsS -X POST -H "Authorization: Bearer $token" https://testflow-k0bn.onrender.com/actions/ci
